@@ -26,6 +26,30 @@ class ScriptsTest(unittest.TestCase):
             result = subprocess.run(['bash', str(ROOT / 'build-static-mc.sh'), *args], capture_output=True)
             self.assertNotEqual(result.returncode, 0)
 
+    def test_patch_and_linkage_modes_validated(self):
+        for option in ['--patch-mode', '--linkage']:
+            result = subprocess.run(['bash', str(ROOT / 'build-static-mc.sh'),
+                                     '--source-archive', '/missing', '--work-dir', '/tmp/not-created-static-mc',
+                                     option, 'invalid'], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b'Invalid', result.stderr)
+
+    def test_series_and_license_boundary(self):
+        names = (ROOT / 'patches/series').read_text().splitlines()
+        self.assertEqual(len(names), 2)
+        self.assertEqual(len(names), len(set(names)))
+        for name in names:
+            patch = (ROOT / 'patches' / name).read_text()
+            self.assertIn('GPL-2.0-or-later', patch)
+            self.assertNotIn('SPDX-License-Identifier: Apache', patch)
+
+    def test_build_documents_safe_default_and_baseline(self):
+        result = subprocess.run(['bash', str(ROOT / 'build-static-mc.sh'), '--help'], capture_output=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(b'patched (default)', result.stdout)
+        self.assertIn(b'unpatched', result.stdout)
+        self.assertIn(b'dynamic', result.stdout)
+
     def test_dynamic_binary_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             result = subprocess.run(['bash', str(ROOT / 'verify-static-mc.sh'),

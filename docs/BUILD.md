@@ -14,7 +14,7 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
   gcc make binutils libc6-dev libgcc-14-dev pkgconf libglib2.0-dev \
   libsysprof-capture-4-dev libpcre2-dev libgpm-dev libslang2-dev \
-  gettext perl mawk file python3
+  gettext perl mawk file python3 patch
 ```
 
 libc6-dev предоставляет glibc static archives; отдельный пакет glibc-static
@@ -39,7 +39,9 @@ configure/Makefile.in есть в архиве. Нет необходимост�
 
 Выход: `WORK/install/bin/mc` и полное дерево `WORK/install`, логи и ELF-паспорт.
 Сборка не выполняется от root, не устанавливает MC в /usr и не меняет исходники
-через патчи. apt меняет системный набор пакетов только по явному флагу.
+в оригинальном архиве. Default применяет патчи к свежей распаковке; baseline —
+`--patch-mode unpatched`, dynamic — `--linkage dynamic`.
+См. [UNICODE_FIXES.md](UNICODE_FIXES.md). apt меняет пакеты только по явному флагу.
 Генерация `source/.../po/ru.gmo` штатна; снимки source-before/after.json
 позволяют отличить генерацию от изменения исходных файлов.
 

@@ -1,5 +1,38 @@
 # Экспериментальная проверка
 
+## Дополнение: Unicode data fixes, 2026-10-18
+
+Ветка `fix/unicode-data-20261018`, исходный архив тот же. Подробности и политика:
+[UNICODE_FIXES.md](UNICODE_FIXES.md). Новый writable overlay от выключенного
+locale-01, Debian 13.7 amd64, 2 CPU/4 GiB; baseline prefix не заменялся.
+Production static/dynamic собраны этим repo-скриптом из fresh extraction с
+patch series; config.h идентичны, CFLAGS=-g -O2 -Wall. Static ELF/glibc verifier
+и четыре UTF8 smoke (включая без системных .so) прошли.
+
+SHA256 static: `87e1e7dd52164e925fe05c4c366cee1e441c798b441984ed769e48233e5d101b`.
+SHA256 dynamic: `f13910ff61da55f376a408ff5902ca407c5b8cc67bce637f3368082f43331c2a`.
+
+Внешний неизменённый тестировщик: 252 сценария на каждую сборку, repeat=2;
+8 независимых shards, ID сопоставлены по реальным binary hashes.
+Baseline: 328 PASS/46 FAIL/116 OBSERVED/14 BLOCKED; patched:
+350 PASS/24 FAIL/116 OBSERVED/14 BLOCKED. 22 FAIL→PASS, новых регрессий нет,
+ERROR/UNSTABLE нет. Оставшиеся FAIL — D01 (22 M + 2 A), exact saved bytes.
+Недоступные GUI/VT/SSH/serial сценарии остались BLOCKED.
+
+B01: оба endian × static/dynamic × два HOME воспроизведены до, семантически
+исправны после (добавленный BOM не провал); GDB показал правильный internal
+buffer и SIZE_MAX из wcrtomb до порчи. B02: хвост терялся в блочном loader EOF,
+после патча сохраняется existing binary escapes. Узкие реальные C-I/O tests:
+EOF baseline 129/216 → patched 216/216; UTF16 95/337 → 337/337 с ASan/UBSan.
+Это диагностический dynamic test, не static ASan MC. 10 repo и 23 external
+unit tests проходят. Unpatched-mode отдельно собран и повторяет три узких FAIL.
+
+Полный локальный отчёт: `/home/nonamed/diploma/reports/unicode-fixes/run-20261018-01/`
+(ROOT_CAUSE/CHANGES/REPRODUCE, CSV, guest-evidence.tar.gz). D01 сокращён до
+KOI8 её / CP866 ёжзи; GUI direct UTF8 control не прошёл, поэтому его снимки
+не доказывают renderer defect. D01 code не менялся, не объявлен исправленным.
+Архив доказательств не включён в Git и не опубликован.
+
 ## Вход и окружение
 
 Дата: 2026-10-18. Исходник и его SHA256 — [SOURCE_PROVENANCE](SOURCE_PROVENANCE.md).
