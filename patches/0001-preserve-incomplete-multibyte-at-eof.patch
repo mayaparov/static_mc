@@ -1,0 +1,39 @@
+Subject: [PATCH] editor: preserve incomplete multibyte bytes at EOF
+
+MC code changes: GPL-2.0-or-later, matching edit/edit.c.
+
+--- a/edit/edit.c
++++ b/edit/edit.c
+@@ -564,14 +564,14 @@
+ 		{
+ 	    for (i = 0; i < blocklen; ) {
+ 		mc_wchar_t wc;
+-		int size = mbrtowc(&wc, (char *)buf + i, blocklen - i, &mbs);
+-		if (size == -2) { /*incomplete char*/
++		size_t size = mbrtowc(&wc, (char *)buf + i, blocklen - i, &mbs);
++		if (size == (size_t) -2) { /*incomplete char*/
+ 		    bufstart = blocklen - i;
+-		    memcpy(buf, buf+i, bufstart);
++		    memmove(buf, buf+i, bufstart);
+ 		    i = blocklen;
+ 		    memset (&mbs, 0, sizeof (mbs));
+ 		}
+-		else if (size <= 0) {
++		else if (size == (size_t) -1 || size == 0) {
+ #ifdef __STDC_ISO_10646__
+ 		    edit_insert (edit, BINARY_CHAR_OFFSET + (mc_wchar_t)buf[i]);
+ #endif
+@@ -586,6 +586,13 @@
+ 		}
+ #endif /* UTF8 */
+ 	}
++#if defined(UTF8) && defined(__STDC_ISO_10646__)
++	/* EOF cannot complete the pending multibyte character.  Keep its bytes
++	   just like invalid bytes encountered in the middle of the file. */
++	if (blocklen == 0)
++	    for (i = 0; i < bufstart; i++)
++		edit_insert (edit, BINARY_CHAR_OFFSET + (mc_wchar_t) buf[i]);
++#endif
+ 	edit_cursor_move (edit, current - edit->curs1);
+ 	g_free (buf);
+ 	mc_close (file);
