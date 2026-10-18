@@ -1,0 +1,3 @@
+# Patch context preserves upstream whitespace verbatim; do not treat the
+# unified-diff context marker before a source tab as a new indentation defect.
+patches/*.patch -whitespace
