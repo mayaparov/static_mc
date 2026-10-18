@@ -1,0 +1,25 @@
+# Generated work, downloaded inputs and reports
+/work/
+/artifacts/
+/downloads/
+/local/
+*.tar.gz
+*.tar.xz
+*.deb
+*.qcow2
+*.iso
+*.img
+*.o
+*.a
+*.so
+*.log
+__pycache__/
+*.pyc
+.venv/
+# Credentials are never repository inputs
+.env
+id_ed25519*
+id_rsa*
+known_hosts
+*.pem
+*.key

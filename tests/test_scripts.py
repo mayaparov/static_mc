@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Fast, non-building checks; run with python3 -m unittest discover -s tests."""
+import importlib.util
+import io
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('source_archive', ROOT / 'scripts/source_archive.py')
+archive_module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(archive_module)
+
+
+class ScriptsTest(unittest.TestCase):
+    def test_help(self):
+        for script in ['build-static-mc.sh', 'verify-static-mc.sh']:
+            result = subprocess.run(['bash', str(ROOT / script), '--help'], capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_bad_arguments(self):
+        for args in [[], ['--unknown'], ['--jobs'], ['--source-archive', 'missing',
+                     '--work-dir', '/tmp/not-created-static-mc', '--jobs', '0']]:
+            result = subprocess.run(['bash', str(ROOT / 'build-static-mc.sh'), *args], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+
+    def test_dynamic_binary_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = subprocess.run(['bash', str(ROOT / 'verify-static-mc.sh'),
+                                     '/bin/true', str(Path(temp) / 'report')], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+
+    def test_checksum_mismatch_does_not_create_work(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / 'wrong.tar.gz'
+            archive.write_bytes(b'not the pinned archive')
+            work = root / 'work'
+            result = subprocess.run(['bash', str(ROOT / 'build-static-mc.sh'),
+                                     '--source-archive', str(archive), '--work-dir', str(work)],
+                                    capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(work.exists())
+
+    def test_existing_report_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as temp:
+            sentinel = Path(temp) / 'keep.txt'
+            sentinel.write_text('keep')
+            result = subprocess.run(['bash', str(ROOT / 'verify-static-mc.sh'),
+                                     '/bin/true', temp], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(sentinel.read_text(), 'keep')
+
+    def test_archive_escape_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / 'bad.tar.gz'
+            with tarfile.open(archive, 'w:gz') as stream:
+                member = tarfile.TarInfo('../escaped')
+                member.size = 1
+                stream.addfile(member, io.BytesIO(b'x'))
+            destination = root / 'dest'
+            destination.mkdir()
+            with self.assertRaises(tarfile.FilterError):
+                archive_module.extract(archive, destination)
+            self.assertFalse((root / 'escaped').exists())
+
+    def test_fixture(self):
+        text = (ROOT / 'tests/fixtures/input.txt').read_text()
+        expected = (ROOT / 'tests/fixtures/expected-edit.txt').read_text()
+        self.assertEqual(expected, 'Добавлено в редакторе: ё Ё, проверка UTF-8.\n' + text)
+
+
+if __name__ == '__main__':
+    unittest.main()
