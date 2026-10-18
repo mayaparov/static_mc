@@ -19,8 +19,12 @@
   от текущего cwd, чтобы найти checksum, helper и verifier.
 * `usage` печатает literal heredoc: содержимое справки не интерполируется shell.
 * `die` печатает ошибку в stderr и завершает процесс кодом 1.
-* `archive= work= jobs=2 install_deps=0` задаёт начальные значения. Пустые
-  обязательные параметры позднее отвергаются, jobs=2 ограничивает параллелизм.
+* `archive= work= jobs=2 install_deps=0 patch_mode=patched linkage=static`
+  задаёт начальные значения. Пустые обязательные параметры позднее отвергаются,
+  jobs=2 ограничивает параллелизм. Основной продукт по умолчанию — patched
+  static glibc MC. `--patch-mode patched|unpatched` выбирает применение патчей
+  либо исходный baseline; `--linkage static|dynamic` выбирает линковку.
+  Dynamic — вспомогательная контрольная/диагностическая сборка, не замена продукта.
 * `while (($#)); case "$1" ...` разбирает аргументы. Для параметров со значением
   проверяет наличие второго аргумента, сохраняет его и делает `shift 2`.
   install-deps переключает флаг, help завершает без изменений, неизвестные
@@ -30,6 +34,7 @@
 
 * Проверка `-n` требует archive/work. Регулярное выражение jobs принимает
   только положительное целое. `$EUID` запрещает сборку root.
+  Отдельные проверки отвергают неизвестные значения patch-mode и linkage.
 * Чтение `/etc/os-release` и `dpkg --print-architecture` ограничивает сборку
   проверенной Debian 13 amd64; другие среды не проходят молча.
 * Цикл `command -v` проверяет предварительные base-команды: realpath,
@@ -64,6 +69,8 @@
 
 * `deps=(...)` — проверенный расширенный набор Debian-пакетов. Обоснование
   отдельных библиотек находится в BUILD.md. Это не минимизация closure apt.
+  Включён пакет `patch`; текущий скрипт требует его и в unpatched-режиме,
+  хотя в этом режиме команда применения патчей не вызывается.
 * При install_deps=1 проверяется sudo, затем выполняются `apt-get update`
   и `apt-get install -y --no-install-recommends`. Только эти команды получают
   root-права, DEBIAN_FRONTEND передаётся через `sudo env`. Список пакетов
@@ -77,20 +84,42 @@
 
 * Python helper распаковывает внешний и внутренний архивы с защитным data filter.
   Доверие к коду архива всё равно необходимо: configure/make выполняют команды.
-* `src=...` задаёт ожидаемое имя вложенного дерева. Snapshot записывает SHA256
-  всех его обычных файлов до сборки, затем после неё: генерация видна отдельно.
+* `src=...` задаёт ожидаемое имя вложенного дерева. `logs/source-before.json`
+  содержит SHA256 обычных файлов свежей распаковки до патчей.
+* В `logs/patches.sha256` всегда записывается SHA256 `patches/series`.
+  В patched-режиме series читается построчно **в указанном порядке**, имена
+  проверяются regex (без путей и произвольных shell-аргументов), добавляется
+  SHA256 каждого патча. В unpatched-режиме в manifest только checksum series:
+  это не свидетельство применения патчей, режим записан в driver.log.
+* Для каждого патча выполняется `patch --batch --forward --fuzz=0 -p1 --dry-run`.
+  Ненулевой код останавливает сборку; вывод дополнительно проверяется на
+  `offset|fuzz|FAILED|reversed|previously applied`. Даже успешный patch с offset
+  запрещён. Только после проверки выполняется реальное применение с теми же
+  флагами (без dry-run). Логи — `logs/ИМЯ.check.log` и `logs/ИМЯ.apply.log`.
+  Ошибки не игнорируются, уже применённые патчи повторно не принимаются.
+* `logs/source-patched.json` снимается после серии, до configure/make;
+  в unpatched совпадает с source-before. Сравнение этих двух файлов выделяет
+  патчи; сравнение source-patched с `logs/source-after.json` выделяет генерацию
+  сборки. Оригинальный архив не меняется; повтор всегда требует fresh work-dir.
 * `cd "$work/build"` делает сборку вне исходного каталога.
 * `unset` убирает внешние compiler/linker/pkg-config/include/make переменные,
   способные незаметно подменить проверенный рецепт. Обычный системный PATH
   всё ещё предполагается доверенным; скрипт не является герметичным build tool.
-* `PKG_CONFIG='pkg-config --static'` добавляет частные зависимости статического GLib.
-* Configure получает prefix внутри work, S-Lang, include src, -static и -lm/-ldl.
+* При static `PKG_CONFIG='pkg-config --static'` добавляет частные зависимости
+  статического GLib, `link_flags=-static`. При dynamic — `PKG_CONFIG=pkg-config`
+  и пустой link_flags. Оптимизация не меняется ради устранения дефекта.
+* Configure получает prefix внутри work, S-Lang, include src,
+  `LDFLAGS="$link_flags"` и `LIBS='-lm -ldl'`.
   stdout/stderr пишутся в configure.log, ненулевой код завершает драйвер.
 * `make -j"$jobs"` собирает; `make install` копирует программу и данные в prefix.
   Это не sudo-команды. build.log и install.log не обрезаются.
-* Snapshot после сборки позволяет проверить неизменность прежних исходных файлов.
-  В опытах добавлялся po/ru.gmo, а C-код оставался тем же.
-* Вызов verifier требует успеха ELF/glibc проверок перед финальным PASS.
+* Snapshot после сборки сравнивается с source-patched, а не только с архивом.
+  В исторических unpatched опытах добавлялся po/ru.gmo, C-код не менялся.
+* Static-ветка вызывает verify-static-mc.sh и требует успеха ELF/glibc проверок.
+  Dynamic-ветка вместо него сохраняет file, readelf -l -d, ldd в verification,
+  требует успешного ldd и наличия INTERP в readelf. Это проверка контрольной
+  динамической сборки, **не** подтверждение static glibc.
+* `logs/binary.sha256` фиксирует реальный ELF для сопоставления тестов.
   Последний printf сообщает путь MC и необходимость сохранить весь prefix.
 
 ## scripts/source_archive.py
@@ -153,3 +182,16 @@ Unittest без компиляции проверяет help, плохие ар�
 для динамического /bin/true, запрет tar path traversal, ошибочную checksum
 без создания work, сохранность существующего report и согласованность
 fixtures. Эти проверки не подменяют чистую сборку и реальный PTY smoke.
+
+Дополнительно проверяются значения patch-mode/linkage, описание default в help,
+порядок/уникальность двух записей series и граница лицензий patch-файлов.
+
+## tests/regression_eof.py и tests/regression_utf16.py
+
+Эти drivers извлекают production C-функции из переданного source tree и
+компилируют их с адаптером WEdit/VFS и тестовым TEMP_BUF_LEN. Они проверяют
+узкие reader/writer пути, не исполняют полный MC. `--sanitize` у UTF16
+инструментирует этот извлечённый C, а не полный MC, GLib/S-Lang, glibc или
+итоговый static ELF. Происхождение чисел прогонов — [VALIDATION.md](VALIDATION.md).
+Short-write контроль проверяет возврат ошибки wchar_write, не атомарность
+save и не сохранность исходного файла при disk-full/EIO/EINTR.

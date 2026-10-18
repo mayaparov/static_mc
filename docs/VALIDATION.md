@@ -23,8 +23,22 @@ B01: оба endian × static/dynamic × два HOME воспроизведены
 исправны после (добавленный BOM не провал); GDB показал правильный internal
 buffer и SIZE_MAX из wcrtomb до порчи. B02: хвост терялся в блочном loader EOF,
 после патча сохраняется existing binary escapes. Узкие реальные C-I/O tests:
-EOF baseline 129/216 → patched 216/216; UTF16 95/337 → 337/337 с ASan/UBSan.
-Это диагностический dynamic test, не static ASan MC. 10 repo и 23 external
+EOF baseline 129/216 → patched 216/216; extended UTF16 95/337 → 337/337.
+Санитайзерные результаты необходимо учитывать отдельно:
+
+* сохранённый extended отчёт разработчика: **337/337**,
+  `/home/nonamed/diploma/reports/unicode-fixes/run-20261018-01/utf16-extended/report.json`;
+* сохранённый sanitizer-прогон разработчика: **208/208**,
+  `/home/nonamed/diploma/reports/unicode-fixes/run-20261018-01/utf16-sanitized/report.json`;
+* независимый повтор оркестратора на ноутбуке: **337/337 с ASan/UBSan**,
+  `/home/nonamed/diploma/reports/unicode-fixes/orchestrator-review-20261018/utf16-sanitized/report.json`.
+
+Последнее число не приписывается прежнему гостевому прогону разработчика.
+Drivers извлекают production-функции и используют адаптер WEdit/VFS и тестовый
+TEMP_BUF_LEN. Sanitizers анализируют этот C-executable, не полный MC,
+GLib/S-Lang/glibc или итоговый static ELF. Short-write тест проверяет возврат
+ошибки wchar_write, не атомарность сохранения и не сохранность исходного файла
+при disk-full/EIO/EINTR либо во всех save modes. 10 repo и 23 external
 unit tests проходят. Unpatched-mode отдельно собран и повторяет три узких FAIL.
 
 Полный локальный отчёт: `/home/nonamed/diploma/reports/unicode-fixes/run-20261018-01/`
@@ -34,6 +48,9 @@ KOI8 её / CP866 ёжзи; GUI direct UTF8 control не прошёл, поэт�
 Архив доказательств не включён в Git и не опубликован.
 
 ## Вход и окружение
+
+Далее описаны **исторические unpatched опыты**, предшествующие Unicode fixes.
+Их результаты не следует приписывать текущему patched-default скрипту.
 
 Дата: 2026-10-18. Исходник и его SHA256 — [SOURCE_PROVENANCE](SOURCE_PROVENANCE.md).
 Два независимых writable-диска QEMU/KVM от одного чистого Debian cloud base:
@@ -74,12 +91,26 @@ viewer defaults без shell/file — нет текста несмотря на 
 
 Новый overlay от чистого base (не диск опыта 1). В guest переданы только
 архив и инструменты этого репозитория, без .git и результатов старой сборки.
-Выполнено:
+Выполнено исторической версией инструментов до patch-mode/linkage (состояние
+сборочного скрипта в коммите `05d5737`, а не текущий patched-default):
 
 ```sh
 ./build-static-mc.sh --source-archive /home/builder/mc-4.6.4-utf16-2.tar.gz \
   --work-dir /home/builder/final-build --install-deps
 ```
+
+Историческая команда выше приведена без изменения. Для аналогичного
+**unpatched** повтора текущим скриптом (в новый каталог, не поверх final-build):
+
+```sh
+/home/nonamed/diploma/static_mc/build-static-mc.sh \
+  --source-archive /home/nonamed/Downloads/mc-4.6.4-utf16-2.tar.gz \
+  --work-dir "$HOME/mc-historical-unpatched-new" \
+  --patch-mode unpatched --linkage static --install-deps
+```
+
+Это новый повтор рецепта, не утверждение, что старый опыт использовал новый
+интерфейс или что новый ELF обязан совпасть побайтно с историческим.
 
 Итог: build и verify exit 0, без патчей и ручного исправления ошибок.
 Бинарник SHA256:
@@ -108,6 +139,7 @@ package inventories, traces, PTY raw и экраны сохранены отде
 пока нет: не представляем краткую сводку как доступ ко всем сырым данным.
 
 Оба опыта проверяют сборку с нуля предоставленной модификации, не pristine
-upstream и не мировой приоритет. Не проверялись UTF-16, весь VFS/сеть,
+upstream и не мировой приоритет. **В этих двух исторических опытах** не
+проверялись UTF-16 (более поздняя проверка описана выше), весь VFS/сеть,
 все операции editor/viewer, успешная NSS-загрузка, другие архитектуры/ядра,
 переносимость locale data или одного бинарника без prefix.

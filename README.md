@@ -8,6 +8,8 @@ Midnight Commander `mc-4.6.4-utf16-2` на glibc**, проверенная в De
 ## Быстрый старт
 
 По умолчанию включены патчи сохранности UTF-16/неполного UTF-8.
+Defaults: `--patch-mode patched --linkage static`. Основной продукт — static
+glibc MC; dynamic служит только вспомогательным контролем/диагностикой.
 Baseline: `--patch-mode unpatched`; dynamic-контроль: `--linkage dynamic`.
 Политика данных и узкие тесты: [UNICODE_FIXES.md](docs/UNICODE_FIXES.md).
 
@@ -42,6 +44,8 @@ viewer handlers и subshell запускают внешние программы
 * [Runtime requirements](docs/RUNTIME_REQUIREMENTS.md).
 * [Происхождение и лицензии](docs/SOURCE_PROVENANCE.md).
 * [Результаты VM](docs/VALIDATION.md).
+* [Независимая приёмка](docs/ACCEPTANCE.md): входные hashes, fresh build, B01/B02,
+  узкие регрессии и границы доказательств.
 * [Публикация владельцем](docs/PUBLISH.md): авторизация и push, не часть сборки.
 
 ```sh

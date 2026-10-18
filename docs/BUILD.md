@@ -40,10 +40,13 @@ configure/Makefile.in есть в архиве. Нет необходимост�
 Выход: `WORK/install/bin/mc` и полное дерево `WORK/install`, логи и ELF-паспорт.
 Сборка не выполняется от root, не устанавливает MC в /usr и не меняет исходники
 в оригинальном архиве. Default применяет патчи к свежей распаковке; baseline —
-`--patch-mode unpatched`, dynamic — `--linkage dynamic`.
+`--patch-mode unpatched`. Полные defaults: `--patch-mode patched --linkage static`.
+Основной продукт — static glibc MC; `--linkage dynamic` — только вспомогательный
+контроль, не замена продукта.
 См. [UNICODE_FIXES.md](UNICODE_FIXES.md). apt меняет пакеты только по явному флагу.
-Генерация `source/.../po/ru.gmo` штатна; снимки source-before/after.json
-позволяют отличить генерацию от изменения исходных файлов.
+Генерация `source/.../po/ru.gmo` штатна; `logs/source-before.json` фиксирует
+распаковку, `logs/source-patched.json` — состояние после patch series,
+`logs/source-after.json` — после сборки. Применённые патчи отделяются от генерации.
 
 ## Существенные параметры
 
@@ -54,6 +57,10 @@ configure/Makefile.in есть в архиве. Нет необходимост�
 * `LIBS='-lm -ldl'`: дополнительные библиотеки сохранённого успешного рецепта.
 * Остальные возможности — результаты автообнаружения; config.log/config.h
   сохраняются в build. Флаги оптимизации не подменяются.
+
+Параметры `--static` у pkg-config и `LDFLAGS=-static` выше относятся к основной
+static-сборке. Dynamic-контроль использует обычный pkg-config и пустой LDFLAGS;
+сохраняет file/readelf/ldd и требует INTERP, не вызывает static verifier.
 
 Старые configure.static, SlackBuild и bootstrap не вызываются. Они имеют
 другие настройки/ошибки и не соответствуют этому Debian-рецепту.

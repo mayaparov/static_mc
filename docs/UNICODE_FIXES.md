@@ -34,8 +34,11 @@ File save добавляет один BOM, как историческая ре�
 Диапазон 0xFFE00..0xFFEFF уже зарезервирован модификацией под binary escapes;
 независимая поддержка настоящих scalars этого диапазона не обещается.
 
-Conversion/short write возвращает ошибку. Исторический quick-save не является
-транзакционным: ошибка записи может оставить частичный файл. Нужны копии/backup.
+В проверенном writer path conversion/short write возвращает ошибку.
+Short-write тест проверяет именно возврат ошибки wchar_write; он не доказывает
+атомарность save, все save modes или сохранность исходного файла при
+disk-full/EIO/EINTR. Исторический quick-save не является транзакционным:
+ошибка записи может оставить частичный файл. Нужны копии/backup.
 
 ## Узкие тесты
 
@@ -45,9 +48,14 @@ python3 tests/regression_utf16.py --source /absolute/source-root --output /absol
 python3 tests/regression_utf16.py --source /absolute/source-root --output /absolute/NEW-asan --sanitize
 ```
 
-Drivers компилируют реальные C-функции с -O2, адаптируя только VFS/буфер.
+Drivers извлекают production C-функции и компилируют их с -O2, используя
+адаптер WEdit/VFS и тестовый TEMP_BUF_LEN.
 Проверяют оба I/O пути, полные bytes, повторный load/save. Это не замена PTY MC.
-ASan/UBSan executable — диагностический dynamic test, не итоговый static MC.
+ASan/UBSan executable — узкий диагностический test, не анализ полного MC,
+GLib/S-Lang/glibc или итогового static ELF. Extended отчёт разработчика —
+337/337, сохранённый sanitizer-прогон разработчика — 208/208; независимые
+337/337 с ASan/UBSan повторены оркестратором на ноутбуке, а не задним числом
+в госте разработчика. Пути и происхождение — [VALIDATION.md](VALIDATION.md).
 Внешний check_mc_unicode.py не копируется в Git и не меняется. Его можно вызвать
 локально с installed MC, `--dynamic`, `--repeat 2`, `--json`, `--evidence NEW_DIR`.
 
