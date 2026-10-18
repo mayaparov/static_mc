@@ -1,0 +1,51 @@
+{
+  "date": "2026-10-18",
+  "environment": "Debian 13.7 amd64; GCC 14.2.0-19; glibc 2.41-12+deb13u4",
+  "source_sha256": "6c5b3d57953e88702c1147907c26d312fa67b4f5ec82a0b45fda69b636ac4ce6",
+  "binary_sha256": "0a956cd637fa60ae9e121e0d57bc9b1329ba4349f99838c0bb6b99da3a93edcf",
+  "build_exit": 0,
+  "verification_exit": 0,
+  "unittest_count": 7,
+  "source_files_changed": [],
+  "source_files_added": [
+    "po/ru.gmo"
+  ],
+  "smoke": [
+    {
+      "case": "host-viewer",
+      "exit_code": 0,
+      "forced": false,
+      "text_visible": true,
+      "typed_visible": false,
+      "exact_save": false,
+      "passed": true
+    },
+    {
+      "case": "host-editor",
+      "exit_code": 0,
+      "forced": false,
+      "text_visible": true,
+      "typed_visible": true,
+      "exact_save": true,
+      "passed": true
+    },
+    {
+      "case": "isolated-viewer",
+      "exit_code": 0,
+      "forced": false,
+      "text_visible": true,
+      "typed_visible": false,
+      "exact_save": false,
+      "passed": true
+    },
+    {
+      "case": "isolated-editor",
+      "exit_code": 0,
+      "forced": false,
+      "text_visible": true,
+      "typed_visible": true,
+      "exact_save": true,
+      "passed": true
+    }
+  ]
+}
