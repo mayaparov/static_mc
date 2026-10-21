@@ -3,6 +3,13 @@
 Объект и static glibc contract не меняются; исходный архив неизменён.
 Эти изменения не означают независимую приёмку всего MC.
 
+**BLOCKED — НЕ ИСПОЛЬЗОВАТЬ ДЛЯ РЕАЛЬНЫХ ПРАВОК.** Fresh static с 0005
+в настоящем SSH PTY на resize 120x30 → 40x12 → 160x45 → 120x30 завершился
+с `malloc(): unaligned tcache chunk detected`, exit 134, без восстановления
+terminal modes. Root cause повреждения heap пока не установлен. Есть риск
+потери несохранённого буфера. Этот checkpoint — частичная реализация для
+продолжения диагностики, НЕ READY FOR INDEPENDENT ACCEPTANCE.
+
 ## INPUT-01 — 0003
 
 Терминальный ввод декодируется по display charset, независимо от document
