@@ -1,0 +1,139 @@
+Subject: Decode editor keyboard bytes using terminal charset
+SPDX-License-Identifier: GPL-2.0-or-later
+
+--- a/edit/editkeys.c
++++ b/edit/editkeys.c
+@@ -245,54 +245,87 @@
+     assert (key_map != NULL);
+ 
+ #ifdef HAVE_CHARSET
+-    /* an ordinary insertable character */
+-    if (x_key < 256 && !extmod) {
+-	int c = convert_from_input_c (x_key);
+ #ifdef UTF8
+-	mc_wchar_t wc;
+-	if (glbl_cpdisplay_isUTF) {
+-	
+-	    if (glbl_cpsource_isUTF){
+-		// отображение и редактирование - UTF-8
+-		mbstate_t mbs;
+-		int res;
+-		memset (&mbs, 0, sizeof (mbs));
+-		if (edit->charpoint >= MB_CUR_MAX) edit->charpoint = 0;
+-		edit->charbuf[edit->charpoint++] = x_key;
+-		res = mbrtowc(&wc, (char *)edit->charbuf, edit->charpoint, &mbs);
+-		if (res < 0) {
+-		    if (res != -2) edit->charpoint = 0; /* broken multibyte char, skip */
+-		    return 0;
+-		}
+-		edit->charpoint = 0;
+-	    } else {
+-		// отображение UTF-8, редактирование - нет
+-		wc = c;
+-		wc &= 255;
+-	    }
+-	    if (iswprint (wc)) {
+-		char_for_insertion = wc;
+-		goto fin;
+-	    }
+-	} else {
+-	    wc = one_from_displayCP_to_UTC4INTERNAL((char *)&c);
+-	    
+-	    //if (is_printable (wc)) {
+-	    if (iswprint (wc)) {
+-		char_for_insertion = wc;
+-		goto fin;
+-	    }
+-	}
+-	
+-	
+-#else 
+-	if (is_printable (c)) {
+-	    char_for_insertion = c;
+-	    goto fin;
+-	}
++    /* Keys describe the terminal, never the document's serialized bytes. */
++    if (x_key >= 0 && x_key < 256 && !extmod) {
++        mc_wchar_t wc;
++        if (glbl_cpdisplay_isUTF) {
++            mbstate_t mbs;
++            size_t res;
++
++            /* Commands cancel a pending sequence and retain their bindings. */
++            if (x_key < 32 || x_key == 127) {
++                edit->charpoint = 0;
++            } else {
++                if (edit->charpoint >= sizeof (edit->charbuf))
++                    edit->charpoint = 0;
++                edit->charbuf[edit->charpoint++] = x_key;
++                memset (&mbs, 0, sizeof (mbs));
++                res = mbrtowc (&wc, (char *) edit->charbuf,
++                              edit->charpoint, &mbs);
++                if (res == (size_t) -2)
++                    return 0;
++                if (res == (size_t) -1) {
++                    edit->charpoint = 0;
++                    /* Retry this byte independently after an invalid prefix. */
++                    edit->charbuf[0] = x_key;
++                    memset (&mbs, 0, sizeof (mbs));
++                    res = mbrtowc (&wc, (char *) edit->charbuf, 1, &mbs);
++                    if (res == (size_t) -2) {
++                        edit->charpoint = 1;
++                        return 0;
++                    }
++                    if (res == (size_t) -1)
++                        return 0;
++                }
++                edit->charpoint = 0;
++                if (iswprint (wc)) {
++                    if (!glbl_cpsource_isUTF && !glbl_cpsource_isUTF16BE &&
++                        !glbl_cpsource_isUTF16LE && glbl_cpsource >= 0 &&
++                        glbl_cpsource < n_codepages) {
++                        iconv_t cd;
++                        char bytes[MB_LEN_MAX], *out = bytes;
++                        char *in = (char *) &wc;
++                        size_t inleft = sizeof (wc), outleft = sizeof (bytes);
++                        cd = iconv_open (codepages[glbl_cpsource].id, "WCHAR_T");
++                        if (cd == (iconv_t) -1)
++                            return 0;
++                        res = iconv (cd, &in, &inleft, &out, &outleft);
++                        iconv_close (cd);
++                        if (res == (size_t) -1 || inleft || out != bytes + 1)
++                            return 0;
++                        wc = (unsigned char) bytes[0];
++                        if (wc >= 128)
++                            wc += BINARY_CHAR_OFFSET;
++                    }
++                    char_for_insertion = wc;
++                    goto fin;
++                }
++            }
++        } else {
++            char bytes[2];
++            edit->charpoint = 0;
++            bytes[0] = x_key;
++            bytes[1] = '\0';
++            wc = one_from_displayCP_to_UTC4INTERNAL (bytes);
++            if (iswprint (wc)) {
++                char_for_insertion = wc;
++                goto fin;
++            }
++        }
++    } else {
++        edit->charpoint = 0;
++    }
++#else
++    if (x_key >= 0 && x_key < 256 && !extmod) {
++        int c = convert_from_input_c (x_key);
++        if (is_printable (c)) {
++            char_for_insertion = c;
++            goto fin;
++        }
++    }
+ #endif /* UTF8 */
+-    }
+-#endif /* UTF8 */
++#endif /* HAVE_CHARSET */
+ 
+     /* Commands specific to the key emulation */
+     for (i = 0; key_map[i].key != 0 && key_map[i].key != x_key; i++)

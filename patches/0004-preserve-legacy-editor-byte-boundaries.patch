@@ -1,0 +1,36 @@
+Subject: Preserve legacy editor byte boundaries
+SPDX-License-Identifier: GPL-2.0-or-later
+
+--- a/edit/edit.c
++++ b/edit/edit.c
+@@ -322,6 +322,15 @@
+     while ((c = fgetc (f)) != EOF) {
+ 	mc_wchar_t wc;
+ 	int size;
++
++#ifdef HAVE_CHARSET
++        /* A legacy byte must not absorb the following LF as invalid UTF-8. */
++        if (!glbl_cpsource_isUTF && glbl_cpsource >= 0) {
++            edit_insert (edit, c < 128 ? c : BINARY_CHAR_OFFSET + c);
++            i++;
++            continue;
++        }
++#endif
+ 	
+ 	buf[charpos++] = c;
+ 
+@@ -495,6 +504,14 @@
+ 		{
+ 	    for (i = 0; i < blocklen; ) {
+ 		mc_wchar_t wc;
++#ifdef HAVE_CHARSET
++                if (!glbl_cpsource_isUTF && glbl_cpsource >= 0) {
++                    edit_insert (edit, buf[i] < 128 ? buf[i] :
++                                 BINARY_CHAR_OFFSET + buf[i]);
++                    i++;
++                    continue;
++                }
++#endif
+ 		size_t size = mbrtowc(&wc, (char *)buf + i, blocklen - i, &mbs);
+ 		if (size == (size_t) -2) { /*incomplete char*/
+ 		    bufstart = blocklen - i;

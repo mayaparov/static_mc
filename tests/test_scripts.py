@@ -36,7 +36,8 @@ class ScriptsTest(unittest.TestCase):
 
     def test_series_and_license_boundary(self):
         names = (ROOT / 'patches/series').read_text().splitlines()
-        self.assertEqual(len(names), 2)
+        self.assertEqual(names[:2], ['0001-preserve-incomplete-multibyte-at-eof.patch',
+                                    '0002-correct-utf16-editor-io.patch'])
         self.assertEqual(len(names), len(set(names)))
         for name in names:
             patch = (ROOT / 'patches' / name).read_text()

@@ -1,0 +1,81 @@
+Subject: Wake idle event loop on SIGWINCH without signal-handler UI
+SPDX-License-Identifier: GPL-2.0-or-later
+
+--- a/src/key.c
++++ b/src/key.c
+@@ -1034,7 +1034,7 @@
+     }
+ 
+     /* Repeat if using mouse */
+-    while (mouse_enabled && !pending_keys) {
++    while (!pending_keys) {
+ 	int maxfdp;
+ 	fd_set select_set;
+ 
+@@ -1082,9 +1082,30 @@
+ 	    timeout.tv_sec = 0;
+ 	    timeout.tv_usec = 0;
+ 	}
+-	enable_interrupt_key ();
+-	flag = select (maxfdp + 1, &select_set, NULL, NULL, time_addr);
+-	disable_interrupt_key ();
++        {
++            sigset_t blocked, previous;
++            struct timespec ts, *tsp = NULL;
++            int saved_errno;
++
++            sigemptyset (&blocked);
++            sigaddset (&blocked, SIGWINCH);
++            sigprocmask (SIG_BLOCK, &blocked, &previous);
++            if (time_addr != NULL) {
++                ts.tv_sec = time_addr->tv_sec;
++                ts.tv_nsec = time_addr->tv_usec * 1000;
++                tsp = &ts;
++            }
++            if (winch_flag) {
++                ts.tv_sec = ts.tv_nsec = 0;
++                tsp = &ts;
++            }
++            enable_interrupt_key ();
++            flag = pselect (maxfdp + 1, &select_set, NULL, NULL, tsp, &previous);
++            saved_errno = errno;
++            disable_interrupt_key ();
++            sigprocmask (SIG_SETMASK, &previous, NULL);
++            errno = saved_errno;
++        }
+ 
+ 	/* select timed out: it could be for any of the following reasons:
+ 	 * redo_event -> it was because of the MOU_REPEAT handler
+--- a/src/layout.c
++++ b/src/layout.c
+@@ -73,7 +73,7 @@
+ int horizontal_split = 0;
+ 
+ /* Set if the window has changed it's size */
+-int winch_flag = 0;
++volatile sig_atomic_t winch_flag = 0;
+ 
+ /* Set if the split is the same */
+ int equal_split = 1;
+@@ -768,9 +768,6 @@
+ void flag_winch (int dummy)
+ {
+     (void) dummy;
+-#ifndef USE_NCURSES	/* don't do malloc in a signal handler */
+-    low_level_change_screen_size ();
+-#endif
+     winch_flag = 1;
+ }
+ 
+--- a/src/layout.h
++++ b/src/layout.h
+@@ -31,7 +31,8 @@
+ /* Clear screen */
+ void clr_scr (void);
+ 
+-extern int winch_flag;
++#include <signal.h>
++extern volatile sig_atomic_t winch_flag;
+ extern int equal_split;
+ extern int dynamic_split;
+ extern int first_panel_size;
