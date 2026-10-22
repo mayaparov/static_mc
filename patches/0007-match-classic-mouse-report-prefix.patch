@@ -1,0 +1,13 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -1478,8 +1478,8 @@
+ 	|| strcmp (termvalue, "dtterm") == 0) {
+ 	xterm_flag = 1;
+ 
+-	/* Default to the standard xterm sequence */
+-	if (!xmouse_seq) {
++	/* MC decodes classic X10 reports and does not enable SGR mode. */
++	if (xmouse_seq == NULL || strcmp (xmouse_seq, ESC_STR "[<") == 0) {
+ 	    xmouse_seq = ESC_STR "[M";
+ 	}
+ 
