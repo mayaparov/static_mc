@@ -11,3 +11,4 @@
 0011-overlap-safe-menu-hotkey.patch
 0012-separate-utf8-document-and-terminal-locale.patch
 0013-decode-viewer-source-before-terminal-output.patch
+0014-default-safe-save-and-check-write-errors.patch

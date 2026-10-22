@@ -1,0 +1,58 @@
+Subject: Default to safe editor save and check BOM and filter failures
+SPDX-License-Identifier: GPL-2.0-or-later
+
+--- a/edit/edit.c
++++ b/edit/edit.c
+@@ -63,7 +63,7 @@
+ int option_return_does_auto_indent = 1;
+ int option_backspace_through_tabs = 0;
+ int option_fake_half_tabs = 1;
+-int option_save_mode = EDIT_QUICK_SAVE;
++int option_save_mode = EDIT_SAFE_SAVE;
+ int option_save_position = 1;
+ int option_max_undo = 32768;
+ 
+--- a/edit/editcmd.c
++++ b/edit/editcmd.c
+@@ -396,9 +396,6 @@
+ 
+ 	if (file) {
+ 	    filelen = edit_write_stream (edit, file);
+-#if 1
+-	    pclose (file);
+-#else
+ 	    if (pclose (file) != 0) {
+ 		edit_error_dialog (_("Error"),
+ 				   catstrs (_(" Error writing to pipe: "),
+@@ -406,7 +403,6 @@
+ 		g_free (p);
+ 		goto error_save;
+ 	    }
+-#endif
+ 	} else {
+ 	    edit_error_dialog (_("Error"),
+ 			       get_sys_error (catstrs
+@@ -425,17 +421,19 @@
+ 	if (glbl_cpsource_isUTF16BE)
+ 	{
+ 		char bom[8] = { 0xFE, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+-		if (mc_write(fd, (char*)bom, 2) == -1)
++		if (mc_write(fd, (char*)bom, 2) != 2)
+ 		{
+-			return 0;
++			mc_close (fd);
++			goto error_save;
+ 		}
+ 	}
+ 	if (glbl_cpsource_isUTF16LE)
+ 	{
+ 		char bom[8] = { 0xFF, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+-		if (mc_write(fd, (char*)bom, 2) == -1)
++		if (mc_write(fd, (char*)bom, 2) != 2)
+ 		{
+-			return 0;
++			mc_close (fd);
++			goto error_save;
+ 		}
+ 	}
+ #endif
