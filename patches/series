@@ -3,3 +3,4 @@
 0003-decode-editor-terminal-input.patch
 0004-preserve-legacy-editor-byte-boundaries.patch
 0005-wake-idle-resize.patch
+0006-resize-slang-screen-buffers.patch

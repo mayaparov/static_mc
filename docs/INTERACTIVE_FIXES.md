@@ -3,12 +3,10 @@
 Объект и static glibc contract не меняются; исходный архив неизменён.
 Эти изменения не означают независимую приёмку всего MC.
 
-**BLOCKED — НЕ ИСПОЛЬЗОВАТЬ ДЛЯ РЕАЛЬНЫХ ПРАВОК.** Fresh static с 0005
-в настоящем SSH PTY на resize 120x30 → 40x12 → 160x45 → 120x30 завершился
-с `malloc(): unaligned tcache chunk detected`, exit 134, без восстановления
-terminal modes. Root cause повреждения heap пока не установлен. Есть риск
-потери несохранённого буфера. Этот checkpoint — частичная реализация для
-продолжения диагностики, НЕ READY FOR INDEPENDENT ACCEPTANCE.
+Исторический checkpoint с 0005 без 0006 падал при SSH resize с повреждением
+heap. Исправление установленной причины — 0006 ниже. Старые бинарники без
+0006 остаются непригодными для работы с resize. Новый вариант требует отдельной
+независимой приёмки; результаты прежней приёмки на него не переносятся.
 
 ## INPUT-01 — 0003
 
@@ -46,6 +44,24 @@ SIGKILL/power loss и общий application signal audit вне этого из
 
 ## Проверка
 
+### RESIZE heap — 0006
+
+COLS/LINES в S-Lang build — aliases SLtt_Screen_Cols/Rows. Прямое присваивание
+новой ширины не меняло capacity Smart_Puts_Buffer библиотеки. При росте
+120→160 SLtt_smart_puts писал за старую границу. Dynamic Memcheck установил
+повреждающую запись; падение baseline+resize+keypress подтверждает существование
+проблемы до 0003–0005. ASan MC с неинструментированной системной S-Lang её не видел.
+
+0006 вызывает SLtt_get_screen_size в обычном event loop, позволяя S-Lang
+перераспределить внутренние terminal buffers. Это не отключение resize и не
+таймерная перерисовка. Исходный SSH reproducer проходит на fresh static;
+direct/SSH stress: editor, modified editor, panels, search dialog, по 10 циклов
+120x30→40x12→160x45→120x30, интервал 0.2 секунды, saved bytes/exit/termios.
+Человеческая визуальная проверка остаётся AWAITING MANUAL ACCEPTANCE.
+
+Memcheck также зарегистрировал старый overlap strlcpy в menu_scan_hotkey;
+он не исправляется этим узким patch и не скрывается как чистый whole-app отчёт.
+
 Новые tests/regression_{input,display,resize,interrupt}.py запускают полный
 установленный MC через отдельные PTY/HOME. Аргументы `--binary` и `--output`
 (новый каталог) обязательны. pyte — разбор terminal protocol, не визуальная
@@ -53,4 +69,4 @@ SIGKILL/power loss и общий application signal audit вне этого из
 adapter не инструментирует всё приложение.
 
 Отчёт разработчика и ограничения:
-`/home/nonamed/diploma/reports/interactive-fixes/run-20261021-01/`.
+`/home/nonamed/diploma/reports/interactive-fixes/run-20261022-03/`.

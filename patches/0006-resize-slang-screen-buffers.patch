@@ -1,0 +1,16 @@
+Subject: Resize S-Lang terminal buffers through its public API
+SPDX-License-Identifier: GPL-2.0-or-later
+
+--- a/src/layout.c
++++ b/src/layout.c
+@@ -785,6 +785,10 @@
+ #if defined(NCURSES_VERSION) && defined(HAVE_RESIZETERM)
+ 	resizeterm(winsz.ws_row, winsz.ws_col);
+ 	clearok(stdscr,TRUE);	/* sigwinch's should use a semaphore! */
++#elif defined(HAVE_SLANG)
++        /* Updating the public dimensions alone leaves S-Lang scratch buffers
++           at their old capacity.  Its API resizes them before publishing size. */
++        SLtt_get_screen_size ();
+ #else
+ 	COLS = winsz.ws_col;
+ 	LINES = winsz.ws_row;
