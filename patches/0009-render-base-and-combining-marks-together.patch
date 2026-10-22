@@ -1,0 +1,64 @@
+Subject: Render editor base and following combining marks in one S-Lang write
+SPDX-License-Identifier: GPL-2.0-or-later
+
+--- a/edit/editdraw.c
++++ b/edit/editdraw.c
+@@ -290,7 +290,57 @@
+ 	    }
+ 	}
+ #ifdef UTF8
+-	SLsmg_write_nwchars(&textchar, 1);
++	if (SLsmg_is_utf8_mode () && wcwidth ((wchar_t) p->ch) > 0) {
++	    char mbstr[MAX_LINE_LEN * MB_LEN_MAX + 1];
++	    struct line_s *q = p + 1;
++	    struct line_s *r;
++	    size_t chars = 1;
++	    size_t nbytes = 0;
++	    size_t converted;
++	    mbstate_t state;
++	    int conversion_ok = 1;
++
++	    while (q < line + MAX_LINE_LEN - 1 && chars < MAX_LINE_LEN
++		   && q->ch != 0
++		   && wcwidth ((wchar_t) q->ch) == 0) {
++		chars++;
++		q++;
++	    }
++
++	    if (q != p + 1) {
++		memset (&state, 0, sizeof (state));
++		converted = wcrtomb (mbstr, (wchar_t) textchar, &state);
++		if (converted == (size_t) -1) {
++		    conversion_ok = 0;
++		} else {
++		    nbytes = converted;
++		    for (r = p + 1; r < q; r++) {
++			converted = wcrtomb (mbstr + nbytes, (wchar_t) r->ch, &state);
++			if (converted == (size_t) -1) {
++			    conversion_ok = 0;
++			    break;
++			}
++			nbytes += converted;
++		    }
++		}
++
++		if (conversion_ok) {
++		    mbstr[nbytes] = 0;
++		    SLsmg_write_string (mbstr);
++		} else {
++		    SLsmg_write_nwchars (&textchar, 1);
++		    for (r = p + 1; r < q; r++) {
++			mc_wchar_t mark = r->ch;
++			SLsmg_write_nwchars (&mark, 1);
++		    }
++		}
++		p = q - 1;
++	    } else {
++		SLsmg_write_nwchars (&textchar, 1);
++	    }
++	} else {
++	    SLsmg_write_nwchars (&textchar, 1);
++	}
+ #else
+ 	addch (textchar);
+ #endif
