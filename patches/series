@@ -7,3 +7,7 @@
 0007-match-classic-mouse-report-prefix.patch
 0008-overlap-safe-path-canonicalization.patch
 0009-render-base-and-combining-marks-together.patch
+0010-decode-legacy-markers-for-editor-display.patch
+0011-overlap-safe-menu-hotkey.patch
+0012-separate-utf8-document-and-terminal-locale.patch
+0013-decode-viewer-source-before-terminal-output.patch
