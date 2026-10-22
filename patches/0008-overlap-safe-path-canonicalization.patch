@@ -1,0 +1,45 @@
+Subject: Use overlap-safe shifts when canonicalizing pathnames
+SPDX-License-Identifier: GPL-2.0-or-later
+
+--- a/src/utilunix.c
++++ b/src/utilunix.c
+@@ -451,7 +451,7 @@
+ 	if (p[0] == PATH_SEP && p[1] == PATH_SEP) {
+ 	    s = p + 1;
+ 	    while (*(++s) == PATH_SEP);
+-	    strcpy (p + 1, s);
++	    memmove (p + 1, s, strlen (s) + 1);
+ 	}
+         p++;
+     }
+@@ -460,7 +460,7 @@
+     p = lpath;
+     while (*p) {
+ 	if (p[0] == PATH_SEP && p[1] == '.' && p[2] == PATH_SEP)
+-	    strcpy (p, p + 2);
++	    memmove (p, p + 2, strlen (p + 2) + 1);
+ 	else
+ 	    p++;
+     }
+@@ -476,7 +476,7 @@
+ 	    lpath[1] = 0;
+ 	    return;
+ 	} else {
+-	    strcpy (lpath, lpath + 2);
++	    memmove (lpath, lpath + 2, strlen (lpath + 2) + 1);
+ 	}
+     }
+ 
+@@ -522,10 +522,10 @@
+ 	if (p[3] != 0) {
+ 	    if (s == lpath && *s == PATH_SEP) {
+ 		/* "/../foo" -> "/foo" */
+-		strcpy (s + 1, p + 4);
++		memmove (s + 1, p + 4, strlen (p + 4) + 1);
+ 	    } else {
+ 		/* "token/../foo" -> "foo" */
+-		strcpy (s, p + 4);
++		memmove (s, p + 4, strlen (p + 4) + 1);
+ 	    }
+ 	    p = (s > lpath) ? s - 1 : s;
+ 	    continue;
