@@ -50,3 +50,39 @@ UTF-16, другие перекодировки, перенос locale data ме
 
 Источники экспериментальных выводов и границы — [VALIDATION.md](VALIDATION.md).
 Новые короткие smoke-тесты не заменяют полный исторический proof pack.
+
+## Completion candidate07: актуальные дополнительные проверки
+
+ELF SHA256 `b39738b110c09aec1a48d9db1e8ea0e0c9aa010474d7c023772f196020398e7d`,
+compiled prefix `/home/builder/completion-20261022-01/review-static-07/install`.
+Не переносить содержимое в другой prefix без пересборки и новой проверки.
+
+Full-prefix restore в empty filesystem повторён для editor/input/save и builtin
+viewer: exact files, expected text, exit0/no-force. Отдельная парная проверка
+default mc.ext без пользовательского bindings: без helpers текст отсутствует
+даже при exit0; с `/bin/sh`, `file`, `cat`, `grep`, `sed`, magic database и их
+динамической library closure текст виден, bytes неизменны, exit0/no-force.
+Этот достаточный helper set не заявлен минимальным. Внешние helpers могут быть
+динамическими, хотя сам MC статический. Archive/VFS/open handlers не покрыты.
+Первый опыт default handlers не стартовал из-за missing /etc/terminfo mountpoint;
+исправленный fresh опыт07b не заменяет его историческую запись.
+
+Installed legacy list: ASCII/ISO-8859-1/2/5, CP1250/1251/437/850/852/866,
+KOI8-R/U — single-byte paths. UTF8 имеет отдельный Unicode terminal path,
+UTF16BE/LE — document codecs, не terminal display protocols. Произвольные
+добавленные пользователем multibyte/stateful legacy codepages не квалифицированы.
+
+Native input CP1251/CP866/KOI8-R проверен побайтно на candidate07. UTF16 document
+input/reopen имеется в regression_input, но не проверен в empty-filesystem smoke.
+Locale=C/POSIX без кириллической классификации не поддерживается как режим
+русской работы. Configured KOI8-R display при effective CP1251 locale проверен
+для viewer; это не произвольная независимость всей отрисовки от locale.
+
+Safe save default сохраняет original при проверенном RLIMIT_FSIZE short-write;
+explicit quick-save обрезает original. Stable local symlink/hardlink требует
+default-Cancel подтверждения перед заменой отдельным файлом. Это не race-free
+защита: concurrent path replacement, ENOSPC/EIO/fsync/power-loss durability не
+доказаны. Ввод одиночного непредставимого символа из UTF8 terminal даёт сообщение,
+не вставляет символ, позволяет продолжить представимым вводом; recovery bulk
+paste при таком отказе не квалифицирована. Undo через Save не отменил X в двух
+GUI controls; перед Save обычные undo/delete tests проходят.
