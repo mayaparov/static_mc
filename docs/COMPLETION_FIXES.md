@@ -66,7 +66,7 @@ alias retains old data, and saving the symlink path replaces that symlink with a
 new regular file, leaving its old target unchanged. These are important existing
 safe-save semantics, now exposed by the changed default: candidate 05 is not
 approved as a transparent quick-save replacement. Review/owner policy remains
-required; do not silently recommend it to workflows relying on link identity.
+required at that stage; do not silently recommend it to workflows relying on link identity.
 
 ## 0015–0017 — Independent review follow-up
 
@@ -89,3 +89,12 @@ Candidate07 SHA256:
 Six focused controls pass: hardlink/symlink Cancel/Replace, rejection+recovery,
 configured-display mismatch, all exact and clean. Full latest regression and
 independent review are separate gates, not implied by those six controls.
+
+## Owner decision for candidate07
+
+The owner explicitly accepted safe-save as the default, including replacement
+of ordinary-file inodes, with default-Cancel confirmation before replacing a
+stable local symlink/hardlink. This approves the policy, not the entire release.
+Explicit quick-save retains its documented truncation risk. Concurrent path
+replacement, all metadata preservation and power-loss durability are not
+guaranteed. Remaining acceptance checklist gaps are not waived by this decision.
