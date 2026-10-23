@@ -59,3 +59,33 @@ after cancelling error/retry. This is not proof of ENOSPC/EIO, fsync durability,
 all VFS/filter failures, backup rename rollback, symlink or permission semantics.
 No release acceptance yet. Candidate 04's GUI results are not automatically
 transferred to this new executable; fresh regression is required.
+
+Disposable regular/hardlink/symlink save controls retain mode 0640 for the target
+regular file and exit clean. Safe-save replaces the regular inode. A hardlink
+alias retains old data, and saving the symlink path replaces that symlink with a
+new regular file, leaving its old target unchanged. These are important existing
+safe-save semantics, now exposed by the changed default: candidate 05 is not
+approved as a transparent quick-save replacement. Review/owner policy remains
+required; do not silently recommend it to workflows relying on link identity.
+
+## 0015–0017 — Independent review follow-up
+
+0015 asks before local safe/backup save replaces a symlink or hard-linked path.
+Cancel is selected by default; it returns without writing. Explicit Replace
+permits the documented separate-file semantics. Explicit quick-save remains
+destructive on write errors; it is not advertised as transactional.
+
+0016 reports unrepresentable UTF8 terminal input in an Input encoding dialog,
+with no insertion, instead of silently ignoring it. This is qualified for a
+single character and recovery to a representable character, not arbitrary
+bulk-paste error recovery.
+
+0017 encodes viewer Unicode scalars with the configured display codepage using
+GLib g_convert. A paired control proved the old locale-based encoder failed for
+KOI8-R display with CP1251 locale even though matching CP1251 worked.
+
+Candidate07 SHA256:
+`b39738b110c09aec1a48d9db1e8ea0e0c9aa010474d7c023772f196020398e7d`.
+Six focused controls pass: hardlink/symlink Cancel/Replace, rejection+recovery,
+configured-display mismatch, all exact and clean. Full latest regression and
+independent review are separate gates, not implied by those six controls.
