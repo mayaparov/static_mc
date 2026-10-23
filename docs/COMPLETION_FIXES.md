@@ -98,3 +98,21 @@ stable local symlink/hardlink. This approves the policy, not the entire release.
 Explicit quick-save retains its documented truncation risk. Concurrent path
 replacement, all metadata preservation and power-loss durability are not
 guaranteed. Remaining acceptance checklist gaps are not waived by this decision.
+
+## 0018 — Nonmodal rejection preserves pasted suffix
+
+The modal warning introduced by 0016 consumed representable bytes after a
+rejected character in an actual clipboard paste: CP1251 `А界ёZ` lost `ёZ`.
+0018 instead sets a per-editor sticky INPUT REJECTED status warning without
+reading input. Only unrepresentable scalars are omitted; representable prefix,
+suffix and newlines survive. This is explicitly partial insertion, not atomic
+all-or-nothing paste. The warning remains through Save and resets on New/Load
+or a new editor instance through the existing WEdit initialization/purge paths.
+
+Candidate10 ELF SHA256:
+`efcbf9225a59dec049eedfe3985cc3110b880e839cbc3f80bd99f62520ad75ce`.
+Actual clipboard: eight exact+clean cases across xterm/Konsole. Repository
+regression_rejected_input.py: fifteen queued-input/save/reopen cases across five
+single-byte Cyrillic codepages. Warning lifecycle New/Load/reopen and width40
+visibility passed;89 locale/charset text/exit controls and input/editing/display
+regressions passed. Full independent review/deployment remain separate gates.

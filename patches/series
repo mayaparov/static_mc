@@ -15,3 +15,4 @@
 0015-confirm-safe-save-link-replacement.patch
 0016-report-unrepresentable-editor-input.patch
 0017-use-configured-viewer-display-charset.patch
+0018-nonmodal-editor-input-encoding-warning.patch
