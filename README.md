@@ -15,29 +15,30 @@ glibc MC; dynamic служит только вспомогательным ко�
 dynamic-контроль: `--linkage dynamic`.
 Политика данных и узкие тесты: [UNICODE_FIXES.md](docs/UNICODE_FIXES.md).
 
-После клонирования выполните команды **обычным пользователем** из корня
-репозитория. Порядок подготовки чистой Debian 13 и ограничения APT описаны
-в [BUILD](docs/BUILD.md); точные версии — в
-[toolchain lock](toolchain/debian13-amd64.lock).
+Две команды на **Debian 13 amd64** с установленными Git и sudo.
+Запускайте обычным пользователем, не через `sudo`:
 
 ```sh
-sudo apt-get update
-sudo apt-get install -y --no-install-recommends curl ca-certificates
-bash scripts/toolchain.sh install
-mkdir -p "$HOME/mc-inputs"
-curl --fail --location --proto '=https' --tlsv1.2 \
-  https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.18.tar.gz \
-  --output "$HOME/mc-inputs/libiconv-1.18.tar.gz"
-bash ./build-static-mc.sh \
-  --libiconv-archive "$HOME/mc-inputs/libiconv-1.18.tar.gz" \
-  --work-dir "$HOME/mc-static-build" \
-  --jobs 2
+git clone --branch completion-20261022-01 --single-branch https://github.com/mayaparov/static_mc.git
+./static_mc/build.sh
 ```
 
-`--install-deps` разрешает установку Debian-пакетов через sudo; без него
-скрипт только проверяет точные версии зависимостей. Весь скрипт через sudo не запускайте.
-Рабочий каталог должен быть новым. В нём останутся source, build, install,
-logs и verification. Не перемещайте install после сборки: prefix вшит в MC.
+`build.sh` проверяет исходники, устанавливает точные версии зависимостей через
+sudo/APT, получает libiconv по HTTPS с проверкой SHA256 и запускает сборку
+со структурной проверкой статического ELF. Python не нужен. Для закрытого
+репозитория GitHub при HTTPS-клонировании нужен токен вместо пароля аккаунта;
+скрипт сборки не запрашивает и не хранит GitHub credentials.
+
+По умолчанию результат — `$HOME/mc-static-build/install/bin/mc`, архив
+кэшируется в `$HOME/mc-inputs`. Рабочий каталог должен быть новым; повторный
+запуск: `./static_mc/build.sh --work-dir "$HOME/mc-static-build-02" --jobs 2`.
+В нём останутся source, build, install, logs и verification. Не перемещайте
+install после сборки: prefix вшит в MC.
+
+Другие версии Debian и архитектуры не поддерживаются. Если закреплённые версии
+недоступны в APT, скрипт остановится, не подменяя их. Подготовка чистой Debian,
+ручной/offline-путь и диагностика: [BUILD](docs/BUILD.md); точные версии —
+в [toolchain lock](toolchain/debian13-amd64.lock).
 
 Для static требуется также GNU libiconv1.18:
 `https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.18.tar.gz`, закреплённый SHA256
