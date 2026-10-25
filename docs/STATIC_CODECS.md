@@ -27,13 +27,13 @@ exit is insufficient: assert visible text and exact save/reopen bytes.
 
 Patch0020 additionally fixes UTF16 search/replace dialog wire-byte truncation,
 replacement field mapping, and input2/input3 ownership. Single-byte dialog paths
-are preserved. tests/regression_utf16_dialogs.py tests UTF16BE/LE and UTF8 control.
+are preserved. `testing:tests/regression_utf16_dialogs.py` tests UTF16BE/LE and UTF8 control.
 
 Patch0021 then decodes legacy buffer markers for Unicode search while preserving
 one-character offsets, keeps dialog strings in terminal encoding, and maps
 replacement scalars back to legacy markers. An unrepresentable replacement is
 rejected before deleting source text. UTF16 is explicitly excluded from the
-single-byte marker branch. tests/regression_unicode_search.py covers non-ASCII
+single-byte marker branch. `testing:tests/regression_unicode_search.py` covers non-ASCII
 search/replacement, rather than relying only on ASCII search in legacy files.
 
 ## Licensing and rebuild materials

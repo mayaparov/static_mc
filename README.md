@@ -13,13 +13,12 @@ Defaults: `--patch-mode patched --linkage static`. Основной продук
 glibc MC; dynamic служит только вспомогательным контролем/диагностикой.
 Исторический baseline требует исходного архива и `--patch-mode unpatched`;
 dynamic-контроль: `--linkage dynamic`.
-Политика данных и узкие тесты: [UNICODE_FIXES.md](docs/UNICODE_FIXES.md).
 
 Две команды на **Debian 13 amd64** с установленными Git и sudo.
 Запускайте обычным пользователем, не через `sudo`:
 
 ```sh
-git clone --branch completion-20261022-01 --single-branch https://github.com/mayaparov/static_mc.git
+git clone --branch main --single-branch https://github.com/mayaparov/static_mc.git
 ./static_mc/build.sh
 ```
 
@@ -57,31 +56,25 @@ viewer handlers и subshell запускают внешние программы
 
 ## Документация и проверки
 
-* [BUILD](docs/BUILD.md): зависимости, параметры, диагностика.
-* [Минимальный набор сборки](docs/MINIMAL_BUILD.md): без Python и полного Perl.
-* [Разбор скриптов](docs/SCRIPT_WALKTHROUGH.md): команды, причины, побочные эффекты.
+* [Сборка и диагностика](docs/BUILD.md).
+* [Минимальные зависимости](docs/MINIMAL_BUILD.md).
+* [Закреплённые версии](docs/TOOLCHAIN.md).
 * [Runtime requirements](docs/RUNTIME_REQUIREMENTS.md).
+* [Статические кодировки](docs/STATIC_CODECS.md).
 * [Происхождение и лицензии](docs/SOURCE_PROVENANCE.md).
-* [Результаты VM](docs/VALIDATION.md).
-* [Независимая приёмка](docs/ACCEPTANCE.md): входные hashes, fresh build, B01/B02,
-  узкие регрессии и границы доказательств.
-* [Публикация владельцем](docs/PUBLISH.md): авторизация и push, не часть сборки.
+
+Структурная проверка ELF выполняется автоматически. Повторная проверка
+доверенного бинарника в новый каталог:
 
 ```sh
 ./verify-static-mc.sh "$HOME/mc-static-build/install/bin/mc" ./artifacts/verify
-bash tests/test_build_helpers.sh
-# Необязательные расширенные тесты; Python не нужен для сборки:
-sudo apt-get install --no-install-recommends python3 python3-pyte bubblewrap
-python3 -m unittest discover -s tests -v
-python3 tests/smoke_utf8.py \
-  --binary "$HOME/mc-static-build/install/bin/mc" \
-  --output ./artifacts/smoke --isolated
 ```
 
-Каталоги результатов проверок должны быть новыми. Smoke использует PTY,
-отдельный HOME и встроенный viewer без внешних handlers, проверяет кириллицу,
-ввод и точные байты сохранения. `--isolated` требует разрешённых user namespaces.
-Тестовые зависимости не являются runtime-зависимостями MC.
+`main` содержит исходники и средства сборки; расширенные тесты, их зависимости,
+инженерные заметки и исторические протоколы сохранены отдельно в ветке `testing`.
+Python/pyte/bubblewrap не нужны для сборки. Проверяйте тестовую ветку вместе
+с соответствующей ей версией исходников; результаты старого ELF не являются
+автоматической приёмкой новой сборки.
 
 ## Лицензирование
 
