@@ -1,0 +1,123 @@
+Subject: Keep UTF16 search/replace dialog strings in Unicode, not NUL bytes
+SPDX-License-Identifier: GPL-2.0-or-later
+
+--- a/edit/editcmd.c
++++ b/edit/editcmd.c
+@@ -1428,6 +1428,10 @@
+ }
+ 
+ 
++#ifdef HAVE_CHARSET
++static char *edit_dialog_to_display (char *text);
++#endif
++
+ #define INPUT_INDEX 9
+ #define SEARCH_DLG_WIDTH 58
+ #define SEARCH_DLG_HEIGHT 10
+@@ -1462,7 +1466,7 @@
+     if (*replace_text) {
+ #ifdef HAVE_CHARSET
+ 	char * tmp_w;
+-	tmp_w = convert_to_display_w (replace_text);
++	tmp_w = edit_dialog_to_display (replace_text);
+ 	g_string_append (label_text, tmp_w);
+ 	g_free(tmp_w);
+ #else
+@@ -1551,12 +1555,12 @@
+     quick_widgets[6].result = &treplace_regexp;
+     quick_widgets[7].result = &treplace_whole;
+     quick_widgets[8].result = &treplace_case;
+-    quick_widgets[9].str_result = search_text;
+-    quick_widgets[9].text = search_default;
++    quick_widgets[9].str_result = arg_order;
++    quick_widgets[9].text = argorder_default;
+     quick_widgets[11].str_result = replace_text;
+     quick_widgets[11].text = replace_default;
+-    quick_widgets[13].str_result = arg_order;
+-    quick_widgets[13].text = argorder_default;
++    quick_widgets[13].str_result = search_text;
++    quick_widgets[13].text = search_default;
+     {
+ 	QuickDialog Quick_input =
+ 	{REPLACE_DLG_WIDTH, REPLACE_DLG_HEIGHT, -1, 0, N_(" Replace "),
+@@ -2222,6 +2226,36 @@
+ }
+ 
+ /* call with edit = 0 before shutdown to close memory leaks */
++#ifdef HAVE_CHARSET
++static char *
++edit_dialog_from_input (char *text)
++{
++    if (glbl_cpsource_isUTF16BE || glbl_cpsource_isUTF16LE) {
++        char *converted;
++        if (text == NULL)
++            return NULL;
++        converted = g_convert (text, -1, "UTF-8",
++                               get_codepage_id (glbl_cpdisplay), NULL, NULL, NULL);
++        return converted != NULL ? converted : g_strdup (text);
++    }
++    return convert_from_input_w (text);
++}
++
++static char *
++edit_dialog_to_display (char *text)
++{
++    if (glbl_cpsource_isUTF16BE || glbl_cpsource_isUTF16LE) {
++        char *converted;
++        if (text == NULL)
++            return NULL;
++        converted = g_convert (text, -1, get_codepage_id (glbl_cpdisplay),
++                               "UTF-8", NULL, NULL, NULL);
++        return converted != NULL ? converted : g_strdup (text);
++    }
++    return convert_to_display_w (text);
++}
++#endif
++
+ void
+ edit_replace_cmd (WEdit *edit, int again)
+ {
+@@ -2264,9 +2298,9 @@
+ 	char *tmp_w;
+ 
+ #ifdef HAVE_CHARSET
+-	tmp_w = convert_to_display_w (disp1); g_free(disp1); disp1 = tmp_w;
+-	tmp_w = convert_to_display_w (disp2); g_free(disp2); disp2 = tmp_w;
+-	tmp_w = convert_to_display_w (disp3); g_free(disp3); disp3 = tmp_w;
++	tmp_w = edit_dialog_to_display (disp1); g_free(disp1); disp1 = tmp_w;
++	tmp_w = edit_dialog_to_display (disp2); g_free(disp2); disp2 = tmp_w;
++	tmp_w = edit_dialog_to_display (disp3); g_free(disp3); disp3 = tmp_w;
+ #endif
+ 
+ 	edit_push_action (edit, KEY_PRESS + edit->start_display);
+@@ -2278,9 +2312,9 @@
+ 	g_free (disp3);
+ 
+ #ifdef HAVE_CHARSET
+-	tmp_w = convert_from_input_w (input1); g_free(input1); input1 = tmp_w;
+-	tmp_w = convert_from_input_w (input2); g_free(input1); input1 = tmp_w;
+-	tmp_w = convert_from_input_w (input3); g_free(input1); input1 = tmp_w;
++	tmp_w = edit_dialog_from_input (input1); g_free(input1); input1 = tmp_w;
++	tmp_w = edit_dialog_from_input (input2); g_free(input2); input2 = tmp_w;
++	tmp_w = edit_dialog_from_input (input3); g_free(input3); input3 = tmp_w;
+ #endif
+ 
+ 	treplace_prompt = replace_prompt;
+@@ -2540,7 +2574,7 @@
+ #ifdef HAVE_CHARSET
+ 	if (exp && *exp){
+ 	    char *tmp_w;
+-	    tmp_w = convert_to_display_w (exp); exp = tmp_w;
++	    tmp_w = edit_dialog_to_display (exp); exp = tmp_w;
+ 	}
+ #endif /* HAVE_CHARSET */
+ 
+@@ -2549,7 +2583,7 @@
+ #ifdef HAVE_CHARSET
+ 	if (exp && *exp) {
+ 	    char *tmp_w;
+-	    tmp_w = convert_from_input_w (exp); g_free(exp); exp = tmp_w;
++	    tmp_w = edit_dialog_from_input (exp); g_free(exp); exp = tmp_w;
+ 	}
+ #endif /* HAVE_CHARSET */
+ 

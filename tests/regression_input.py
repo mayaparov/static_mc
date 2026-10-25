@@ -18,12 +18,13 @@ import pyte
 
 
 class Session:
-    def __init__(self, binary, directory, file, mode='-e', shell=False):
+    def __init__(self, binary, directory, file, mode='-e', shell=False,
+                 display='UTF-8', locale='C.UTF-8'):
         self.directory = directory
         home = directory / 'home'
         settings = home / '.mc-4.6.4'
         settings.mkdir(parents=True, exist_ok=True)
-        (settings / 'ini').write_text('[Misc]\ndisplay_codepage=UTF-8\n')
+        (settings / 'ini').write_text('[Misc]\ndisplay_codepage='+display+'\n')
         (settings / 'bindings').write_text('default/*\n\tView=\n')
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 120, 0, 0))
@@ -32,7 +33,7 @@ class Session:
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
-        env = dict(HOME=str(home), TERM='xterm', LANG='C.UTF-8', LC_ALL='C.UTF-8',
+        env = dict(HOME=str(home), TERM='xterm', LANG=locale, LC_ALL=locale,
                    PATH='/usr/bin:/bin', SHELL='/bin/sh', USER='builder', LOGNAME='builder')
         args = [str(binary), '-u', '-d'] + ([mode] if mode else []) + [str(file)]
         if shell:
@@ -42,6 +43,10 @@ class Session:
         os.close(slave)
         self.screen = pyte.Screen(120, 30)
         self.stream = pyte.ByteStream(self.screen)
+        if display != 'UTF-8':
+            import codecs
+            self.stream = pyte.Stream(self.screen)
+            self.decoder = codecs.getincrementaldecoder(display)('replace')
         self.raw = bytearray()
         self.drain(0.5)
 
@@ -56,7 +61,7 @@ class Session:
                 if not data:
                     return
                 self.raw.extend(data)
-                self.stream.feed(data)
+                self.stream.feed(self.decoder.decode(data) if hasattr(self, 'decoder') else data)
 
     def send(self, data):
         os.write(self.master, data)

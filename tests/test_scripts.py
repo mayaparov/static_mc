@@ -7,11 +7,18 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('source_archive', ROOT / 'scripts/source_archive.py')
 archive_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(archive_module)
+spec = importlib.util.spec_from_file_location('source_tree', ROOT / 'scripts/source_tree.py')
+tree_module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tree_module)
+spec = importlib.util.spec_from_file_location('toolchain', ROOT / 'scripts/toolchain.py')
+toolchain_module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(toolchain_module)
 
 
 class ScriptsTest(unittest.TestCase):
@@ -50,6 +57,68 @@ class ScriptsTest(unittest.TestCase):
         self.assertIn(b'patched (default)', result.stdout)
         self.assertIn(b'unpatched', result.stdout)
         self.assertIn(b'dynamic', result.stdout)
+
+    def test_static_codecs_are_pinned_and_cover_archive_callers(self):
+        source = (ROOT / 'build-static-mc.sh').read_text()
+        self.assertIn('--enable-extra-encodings', source)
+        self.assertIn('--disable-shared', source)
+        self.assertIn('--wrap=iconv_open,--wrap=iconv,--wrap=iconv_close', source)
+        self.assertIn('--libiconv-archive', source)
+        checksum = (ROOT / 'checksums/libiconv.sha256').read_text().split()[0]
+        self.assertEqual(checksum, '3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8')
+        wrapper = (ROOT / 'scripts/iconv-wrap.c').read_text()
+        for name in ['open', 'close']:
+            self.assertIn('return libiconv_'+name, wrapper)
+        self.assertNotIn('return __real_', wrapper)
+
+    def test_vendored_source_manifest(self):
+        self.assertEqual(tree_module.verify(), ROOT / 'vendor/mc')
+        self.assertTrue((ROOT / 'vendor/mc/COPYING').is_file())
+        self.assertIn('GNU GENERAL PUBLIC LICENSE', (ROOT / 'vendor/mc/COPYING').read_text())
+        source = (ROOT / 'build-static-mc.sh').read_text()
+        self.assertIn('scripts/source_tree.py" copy', source)
+        self.assertIn('scripts/toolchain.py" check', source)
+        self.assertIn('$patch_mode == patched && -n $archive', source)
+
+    def test_source_tree_tampering_rejected(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'checksums').mkdir()
+            (root / 'vendor/mc').mkdir(parents=True)
+            source = root / 'vendor/mc/file'
+            source.write_bytes(b'original')
+            (root / 'checksums/mc-files.sha256').write_text(
+                hashlib.sha256(b'original').hexdigest() + '  vendor/mc/file\n')
+            tree_module.verify(root)
+            source.write_bytes(b'changed')
+            with self.assertRaises(ValueError):
+                tree_module.verify(root)
+            source.write_bytes(b'original')
+            extra = root / 'vendor/mc/extra'
+            extra.write_text('extra')
+            with self.assertRaises(ValueError):
+                tree_module.verify(root)
+            extra.unlink()
+            extra.symlink_to(source)
+            with self.assertRaises(ValueError):
+                tree_module.verify(root)
+
+    def test_toolchain_lock_and_mismatch(self):
+        entries = toolchain_module.load_lock(ROOT / 'toolchain/debian13-amd64.lock')
+        self.assertEqual(dict(entries)['gcc-14'], '14.2.0-19')
+        with patch.object(toolchain_module.subprocess, 'run') as run:
+            run.return_value = subprocess.CompletedProcess([], 0, 'install ok installed\t1.2', '')
+            self.assertEqual(toolchain_module.check([('example', '1.2')]), [])
+            self.assertTrue(toolchain_module.check([('example', '1.3')]))
+            run.return_value = subprocess.CompletedProcess([], 1, '', 'missing')
+            self.assertTrue(toolchain_module.check([('example', '1.2')]))
+        with tempfile.TemporaryDirectory() as temp:
+            lock = Path(temp) / 'lock'
+            for content in ['', 'pkg=1\npkg=2\n', 'pkg;bad=1\n']:
+                lock.write_text(content)
+                with self.assertRaises(ValueError):
+                    toolchain_module.load_lock(lock)
 
     def test_dynamic_binary_rejected(self):
         with tempfile.TemporaryDirectory() as temp:

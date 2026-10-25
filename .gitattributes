@@ -1,3 +1,9 @@
 # Patch context preserves upstream whitespace verbatim; do not treat the
 # unified-diff context marker before a source tab as a new indentation defect.
 patches/*.patch -whitespace
+# Preserve imported bytes and historical whitespace; manifest covers contents.
+vendor/mc/** -text -whitespace
+# Imported documentation uses seven '=' characters as section underlines.
+vendor/mc/HACKING conflict-marker-size=32
+vendor/mc/vfs/HACKING conflict-marker-size=32
+vendor/mc/vfs/extfs/README.uzip conflict-marker-size=32

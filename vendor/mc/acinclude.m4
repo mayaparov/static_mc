@@ -1,0 +1,467 @@
+dnl MC_UNDELFS_CHECKS
+dnl    Check for ext2fs undel support.
+dnl    Set shell variable ext2fs_undel to "yes" if we have it,
+dnl    "no" otherwise.  May define USE_EXT2FSLIB for cpp.
+dnl    Will set EXT2FS_UNDEL_LIBS to required libraries.
+
+AC_DEFUN([MC_UNDELFS_CHECKS], [
+  ext2fs_undel=no
+  EXT2FS_UNDEL_LIBS=
+  AC_CHECK_HEADERS([ext2fs/ext2_fs.h linux/ext2_fs.h], [ext2_fs_h=yes; break])
+  if test x$ext2_fs_h = xyes; then
+    AC_CHECK_HEADERS([ext2fs/ext2fs.h], [ext2fs_ext2fs_h=yes], ,
+		     [
+#include <stdio.h>
+#ifdef HAVE_EXT2FS_EXT2_FS_H
+#include <ext2fs/ext2_fs.h>
+#else
+#undef umode_t
+#include <linux/ext2_fs.h>
+#endif
+		     ])
+    if test x$ext2fs_ext2fs_h = xyes; then
+      AC_DEFINE(USE_EXT2FSLIB, 1,
+		[Define to enable undelete support on ext2])
+      ext2fs_undel=yes
+      EXT2FS_UNDEL_LIBS="-lext2fs"
+      AC_CHECK_TYPE(ext2_ino_t, ,
+		    [AC_DEFINE(ext2_ino_t, ino_t,
+			       [Define to ino_t if undefined.])],
+		    [
+#include <errno.h>
+#include <stdio.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#ifdef HAVE_EXT2FS_EXT2_FS_H
+#include <ext2fs/ext2_fs.h>
+#else
+#undef umode_t
+#include <linux/ext2_fs.h>
+#endif
+#include <ext2fs/ext2fs.h>
+		    ])
+    fi
+  fi
+])
+
+
+
+dnl MC_EXTFS_CHECKS
+dnl    Check for tools used in extfs scripts.
+AC_DEFUN([MC_EXTFS_CHECKS], [
+    AC_PATH_PROG([ZIP], [zip], [/usr/bin/zip])
+    AC_PATH_PROG([UNZIP], [unzip], [/usr/bin/unzip])
+    AC_CACHE_CHECK([for zipinfo code in unzip], [mc_cv_have_zipinfo],
+	[mc_cv_have_zipinfo=no
+	if $UNZIP -Z </dev/null >/dev/null 2>&1; then
+	    mc_cv_have_zipinfo=yes
+	fi])
+    if test "x$mc_cv_have_zipinfo" = xyes; then
+	HAVE_ZIPINFO=1
+    else
+	HAVE_ZIPINFO=0
+    fi
+    AC_SUBST([HAVE_ZIPINFO])
+    AC_PATH_PROG([PERL], [perl], [/usr/bin/perl])
+])
+
+
+
+dnl MC_MCSERVER_CHECKS
+dnl    Check how mcserver should check passwords.
+dnl    Possible methods are PAM, pwdauth and crypt.
+dnl    The later works with both /etc/shadow and /etc/passwd.
+dnl    If PAM is found, other methods are not checked.
+
+AC_DEFUN([MC_MCSERVER_CHECKS], [
+
+    dnl Check if PAM can be used for mcserv
+    AC_CHECK_LIB(dl, dlopen, [LIB_DL="-ldl"])
+    AC_CHECK_LIB(pam, pam_start, [
+	AC_DEFINE(HAVE_PAM, 1,
+		  [Define if PAM (Pluggable Authentication Modules) is available])
+	MCSERVLIBS="-lpam $LIB_DL"
+	mcserv_pam=yes], [], [$LIB_DL])
+
+    dnl Check for crypt() - needed for both /etc/shadow and /etc/passwd.
+    if test -z "$mcserv_pam"; then
+
+	dnl Check for pwdauth() - used on SunOS.
+	AC_CHECK_FUNCS([pwdauth])
+
+	dnl Check for crypt()
+	AC_CHECK_HEADERS([crypt.h], [crypt_header=yes])
+	if test -n "$crypt_header"; then
+	    save_LIBS="$LIBS"
+	    LIBS=
+	    AC_SEARCH_LIBS(crypt, [crypt crypt_i], [mcserv_auth=crypt])
+	    MCSERVLIBS="$LIBS"
+	    LIBS="$save_LIBS"
+	    if test -n "$mcserv_auth"; then
+		AC_DEFINE(HAVE_CRYPT, 1,
+			  [Define to use crypt function in mcserv])
+
+		dnl Check for shadow passwords
+		AC_CHECK_HEADERS([shadow.h shadow/shadow.h],
+				 [shadow_header=yes; break])
+		if test -n "$shadow_header"; then
+		    save_LIBS="$LIBS"
+		    LIBS="$MCSERVLIBS"
+		    AC_SEARCH_LIBS(getspnam, [shadow], [mcserv_auth=shadow])
+		    MCSERVLIBS="$LIBS"
+		    LIBS="$save_LIBS"
+		    if test -n "$mcserv_auth"; then
+			AC_DEFINE(HAVE_SHADOW, 1,
+				  [Define to use shadow passwords for mcserv])
+		    fi
+		fi
+	    fi
+	fi
+    fi
+
+    AC_SUBST(MCSERVLIBS)
+])
+
+
+
+dnl MC_VFS_CHECKS
+dnl   Check for various functions needed by libvfs.
+dnl   This has various effects:
+dnl     Sets MC_VFS_LIBS to libraries required
+dnl     Sets vfs_flags to "pretty" list of vfs implementations we include.
+dnl     Sets shell variable use_vfs to yes (default, --with-vfs) or
+dnl        "no" (--without-vfs).
+
+dnl Private define
+AC_DEFUN([MC_WITH_VFS],[
+  MC_EXTFS_CHECKS
+
+  vfs_flags="cpiofs, extfs, tarfs"
+  use_net_code=false
+
+  AC_ARG_ENABLE([netcode],
+		[  --enable-netcode         Support for networking [[yes]]])
+
+  if test "x$enable_netcode" != xno; then
+    dnl FIXME: network checks should probably be in their own macro.
+    AC_SEARCH_LIBS(socket, [xnet bsd socket inet], [have_socket=yes])
+    if test x$have_socket = xyes; then
+      AC_SEARCH_LIBS(gethostbyname, [bsd socket inet netinet])
+      AC_CHECK_MEMBERS([struct linger.l_linger], , , [
+#include <sys/types.h>
+#include <sys/socket.h>
+		       ])
+      AC_CHECK_FUNCS(pmap_set, , [
+	 AC_CHECK_LIB(rpc, pmap_set, [
+	   LIBS="-lrpc $LIBS"
+	  AC_DEFINE(HAVE_PMAP_SET)
+	  ])])
+      AC_CHECK_FUNCS(pmap_getport pmap_getmaps rresvport)
+      dnl add for source routing support setsockopt
+      AC_CHECK_HEADERS(rpc/pmap_clnt.h, , , [
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <rpc/rpc.h>
+#include <rpc/pmap_prot.h>
+					    ])
+      dnl
+      dnl mcfs support
+      dnl
+      AC_ARG_WITH(mcfs,
+	[  --with-mcfs              Support mc-specific networking file system [[no]]],
+	[if test "x$withval" != "xno"; then
+	    AC_DEFINE(WITH_MCFS, 1, [Define to enable mc-specific networking file system])
+	    vfs_flags="$vfs_flags, mcfs"
+	    use_mcfs=yes
+	    MC_MCSERVER_CHECKS
+	fi]
+      )
+      vfs_flags="$vfs_flags, ftpfs, fish"
+      use_net_code=true
+    fi
+  fi
+
+  dnl
+  dnl Samba support
+  dnl
+  use_smbfs=yes
+  AC_ARG_WITH(samba,
+  	  [  --with-samba             Support smb virtual file system [[no]]],
+	  [if test "x$withval" = "xno"; then
+		use_smbfs=
+	  else
+  		AC_DEFINE(WITH_SMBFS, 1, [Define to enable VFS over SMB])
+		vfs_flags="$vfs_flags, smbfs"
+		use_smbfs=yes
+  	  fi
+  ])
+
+  if test -n "$use_smbfs"; then
+  #################################################
+  # set Samba configuration directory location
+  configdir="/etc"
+  AC_ARG_WITH(configdir,
+  [  --with-configdir=DIR     Where the Samba configuration files are [[/etc]]],
+  [ case "$withval" in
+    yes|no)
+    #
+    # Just in case anybody does it
+    #
+	AC_MSG_WARN([--with-configdir called without argument - will use default])
+    ;;
+    * )
+	configdir="$withval"
+    ;;
+  esac]
+  )
+  AC_SUBST(configdir)
+
+  AC_ARG_WITH(codepagedir,
+    [  --with-codepagedir=DIR   Where the Samba codepage files are],
+    [ case "$withval" in
+      yes|no)
+      #
+      # Just in case anybody does it
+      #
+	AC_MSG_WARN([--with-codepagedir called without argument - will use default])
+      ;;
+    esac]
+  )
+  fi
+
+  dnl
+  dnl Ext2fs undelete support
+  dnl
+  AC_ARG_WITH(ext2undel,
+    [  --with-ext2undel         Compile with ext2 undelete code [[yes if found]]],
+    [if test x$withval != xno; then
+      if test x$withval != xyes; then
+	LDFLAGS="$LDFLAGS -L$withval/lib"
+	CPPFLAGS="$CPPFLAGS -I$withval/include"
+      fi
+      AC_EXT2_UNDEL
+    fi],[
+    dnl Default: detect
+    AC_CHECK_LIB(ext2fs, ext2fs_close, [AC_EXT2_UNDEL], , [-lcom_err])
+  ])
+
+  AC_DEFINE(USE_VFS, 1, [Define to enable VFS support])
+  if $use_net_code; then
+     AC_DEFINE(USE_NETCODE, 1, [Define to use networked VFS])
+  fi
+])
+
+
+
+AC_DEFUN([MC_VFS_CHECKS],[
+	use_vfs=yes
+	AC_ARG_WITH(vfs,
+		[  --with-vfs               Compile with the VFS code [[yes]]],
+		use_vfs=$withval
+	)
+	case $use_vfs in
+		yes) 	MC_WITH_VFS;;
+		no) 	use_vfs=no;;
+		*)   	use_vfs=no;;
+			dnl Should we issue a warning?
+	esac
+])
+
+
+# Test for the libpopt.
+# Author: Slava Zanko.
+
+AC_DEFUN([MC_POPT],
+[
+    AC_ARG_WITH(popt,
+	AS_HELP_STRING(
+		[--with-popt],
+		[With external Popt library (auto)]
+	),
+	[WITH_POPT_LIB=$withval],
+	[WITH_POPT_LIB=yes]
+    )
+    
+    if test x$WITH_POPT_LIB = xyes; then
+	AC_CHECK_LIB(popt, poptPrintHelp, [
+	    LIBS="$LIBS -lpopt"
+	    AC_DEFINE([WITH_POPT_LIB], [1],
+		  [Define if you have popt library])
+	],
+	[WITH_POPT_LIB=no]
+	)
+    fi
+    AC_SUBST([WITH_POPT_LIB])
+])
+
+
+dnl
+dnl Filesystem information detection
+dnl
+dnl To get information about the disk, mount points, etc.
+dnl
+
+AC_DEFUN([AC_GET_FS_INFO], [
+    AC_CHECK_HEADERS([fcntl.h utime.h])
+
+    gl_LIST_MOUNTED_FILE_SYSTEMS([
+	AC_DEFINE(HAVE_INFOMOUNT_LIST, 1,
+	    [Define if the list of mounted filesystems can be determined])],
+	[AC_MSG_WARN([could not determine how to read list of mounted fs])])
+
+    gl_FSUSAGE
+    gl_FSTYPENAME
+])
+
+
+
+
+dnl
+dnl Check for ext2fs recovery code
+dnl
+AC_DEFUN([AC_EXT2_UNDEL], [
+  MC_UNDELFS_CHECKS
+  if test "$ext2fs_undel" = yes; then
+     AC_MSG_NOTICE([using ext2fs file recovery code])
+     vfs_flags="${vfs_flags}, undelfs"
+     use_undelfs=yes
+     MCLIBS="$MCLIBS $EXT2FS_UNDEL_LIBS"
+  else
+     AC_MSG_NOTICE([not using ext2fs file recovery code])
+  fi
+])
+
+dnl
+dnl Check whether the g_module_* family of functions works
+dnl on this system.  We need to know that at the compile time to
+dnl decide whether to link with X11.
+dnl
+AC_DEFUN([AC_G_MODULE_SUPPORTED], [
+    AC_CACHE_CHECK([if gmodule functionality is supported], mc_cv_g_module_supported, [
+	ac_save_CFLAGS="$CFLAGS"
+	ac_save_LIBS="$LIBS"
+	CFLAGS="$CFLAGS $GMODULE_CFLAGS"
+	LIBS="$GMODULE_LIBS $LIBS"
+	AC_TRY_RUN([
+#include <gmodule.h>
+
+int main ()
+{
+    int ret = (g_module_supported () == TRUE) ? 0 : 1;
+    return ret;
+}
+	],
+	    [mc_cv_g_module_supported=yes],
+	    [mc_cv_g_module_supported=no],
+	    [mc_cv_g_module_supported=no]
+	)
+	CFLAGS="$ac_save_CFLAGS"
+	LIBS="$ac_save_LIBS"
+    ])
+
+if test "$mc_cv_g_module_supported" = yes; then
+    AC_DEFINE(HAVE_GMODULE, 1,
+	      [Define if gmodule functionality is supported])
+fi
+])
+
+
+dnl
+dnl Check whether the __attibute__((*)) supported  on this system. 
+dnl
+AC_DEFUN([MC_ATTRIBUTE_NORETURN_SUPPORTED], 
+   [AC_CACHE_CHECK([if __attribute__ ((noreturn)) supported ], mc_cv_attr_noreturn_supp,
+       [AC_TRY_RUN([#include <stdlib.h>
+        #define _ATTRIBUTE_NORETURN_	__attribute__((noreturn))
+
+        void _ATTRIBUTE_NORETURN_ test_noreturn() {
+	    exit(0);
+	 }
+         main() {
+          test_noreturn();
+        }
+	],
+	mc_cv_attr_noreturn_supp=yes,
+	mc_cv_attr_noreturn_supp=no)])
+
+       if test "$mc_cv_attr_noreturn_supp" = yes; then
+         AC_DEFINE([_ATTRIBUTE_NORETURN_], [__attribute__((noreturn))],
+                  [Define if __attribute__((noreturn)) supported])
+       else
+         AC_DEFINE([_ATTRIBUTE_NORETURN_], [], [unsupported])
+
+      fi
+])
+
+dnl
+dnl  Check __attribute__((unused))
+dnl
+AC_DEFUN([MC_ATTRIBUTE_UNUSED_SUPPORTED],
+   [AC_CACHE_CHECK([if __attribute__ ((unused)) supported ], mc_cv_attr_unused_supp,
+       [AC_TRY_RUN([#include <stdlib.h>
+
+        #define _ATTRIBUTE_UNUSED_   __attribute__((unused))
+
+        int test_unused(int a, char _ATTRIBUTE_UNUSED_ x) {
+         return a = 0;
+       }
+    int main(void) {
+           test_unused(0, '\0');
+     return 0; 
+    }
+       ],
+	mc_cv_attr_unused_supp=yes,
+	mc_cv_attr__unused_supp=no)])
+
+       if test "$mc_cv_attr_unused_supp" = yes; then
+         AC_DEFINE([_ATTRIBUTE_UNUSED_], [__attribute__((unused))],
+                  [Define if __attribute__((unused)) supported])
+       else
+         AC_DEFINE([_ATTRIBUTE_UNUSED_], [], [unsupported])
+      fi
+])
+
+dnl
+dnl  Check for __attribute__((always_inline))
+dnl
+AC_DEFUN([MC_ATTRIBUTE_ALWAYS_INLINE_SUPPORTED], [
+   AC_CACHE_CHECK([if __attribute__ ((always_inline)) supported ], mc_cv_attr_always_inline_supp, [
+	   ac_save_CFLAGS="$CFLAGS"
+	   CFLAGS="$CFLAGS -Werror -fgnu89-inline"
+           AC_TRY_RUN([
+#define _ATTRIBUTE_ALWAYS_INLINE_	__attribute__((always_inline))
+
+extern inline int _ATTRIBUTE_ALWAYS_INLINE_ test_alws_inln(void);
+
+inline int _ATTRIBUTE_ALWAYS_INLINE_ test_alws_inln(void) {
+
+int i, S = 65535;
+   for (i = 0; i < S; i++) {
+         i = ~(S^i);
+    }
+ return (i-S);
+}
+
+
+int main(void) {
+
+   test_alws_inln();
+
+ return 0;
+}
+            ],
+   		[mc_cv_attr_always_inline_supp=yes],
+		[mc_cv_attr_always_inline_supp=no]
+            )
+             CFLAGS="$ac_save_CFLAGS"
+  ])
+
+if test "$mc_cv_attr_always_inline_supp" = yes; then
+    AC_DEFINE([_ATTRIBUTE_ALWAYS_INLINE_], [__attribute__((always_inline))],
+               [Define if __attribute__((always_inline)) supported])
+else
+    AC_DEFINE([_ATTRIBUTE_ALWAYS_INLINE_], [], [unsupported])
+fi
+])
+

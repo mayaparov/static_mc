@@ -7,27 +7,44 @@ Midnight Commander `mc-4.6.4-utf16-2` на glibc**, проверенная в De
 
 ## Быстрый старт
 
-По умолчанию включены патчи сохранности UTF-16/неполного UTF-8.
+Исправленные исходники MC включены в `vendor/mc`; внешний архив MC не нужен.
+По умолчанию используются уже применённые исправления UTF-16/неполного UTF-8.
 Defaults: `--patch-mode patched --linkage static`. Основной продукт — static
 glibc MC; dynamic служит только вспомогательным контролем/диагностикой.
-Baseline: `--patch-mode unpatched`; dynamic-контроль: `--linkage dynamic`.
+Исторический baseline требует исходного архива и `--patch-mode unpatched`;
+dynamic-контроль: `--linkage dynamic`.
 Политика данных и узкие тесты: [UNICODE_FIXES.md](docs/UNICODE_FIXES.md).
 
-Получите исходный архив у его поставщика (см. [происхождение](docs/SOURCE_PROVENANCE.md)).
-Архив не включён в Git и автоматически не скачивается: доверенный публичный
-URL пока не установлен. После клонирования запустите **обычным пользователем**:
+После клонирования выполните команды **обычным пользователем** из корня
+репозитория. Порядок подготовки чистой Debian 13 и ограничения APT описаны
+в [BUILD](docs/BUILD.md); точные версии — в
+[toolchain lock](toolchain/debian13-amd64.lock).
 
 ```sh
-./build-static-mc.sh \
-  --source-archive "$HOME/Downloads/mc-4.6.4-utf16-2.tar.gz" \
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends python3 curl ca-certificates
+python3 scripts/toolchain.py install
+mkdir -p "$HOME/mc-inputs"
+curl --fail --location --proto '=https' --tlsv1.2 \
+  https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.18.tar.gz \
+  --output "$HOME/mc-inputs/libiconv-1.18.tar.gz"
+bash ./build-static-mc.sh \
+  --libiconv-archive "$HOME/mc-inputs/libiconv-1.18.tar.gz" \
   --work-dir "$HOME/mc-static-build" \
-  --install-deps
+  --jobs 2
 ```
 
 `--install-deps` разрешает установку Debian-пакетов через sudo; без него
-скрипт только проверяет зависимости. Весь скрипт через sudo не запускайте.
+скрипт только проверяет точные версии зависимостей. Весь скрипт через sudo не запускайте.
 Рабочий каталог должен быть новым. В нём останутся source, build, install,
 logs и verification. Не перемещайте install после сборки: prefix вшит в MC.
+
+Для static требуется также GNU libiconv1.18:
+`https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.18.tar.gz`, закреплённый SHA256
+в checksums/libiconv.sha256. Он собирается из исходника с --disable-shared и
+--enable-extra-encodings. Link-time wrappers перенаправляют iconv-вызовы MC/GLib
+и locale multibyte/regex conversions в статические codecs. Динамический control
+не использует этот backend. Подробности: [STATIC_CODECS](docs/STATIC_CODECS.md).
 
 ```sh
 LANG=C.UTF-8 LC_ALL=C.UTF-8 "$HOME/mc-static-build/install/bin/mc" -u
@@ -67,4 +84,5 @@ python3 tests/smoke_utf8.py \
 Существующая [Apache-2.0](LICENSE) относится к новым инструментам и документации
 этого репозитория. Она **не перелицензирует MC**: предоставленный исходник
 содержит собственный COPYING и указание GPL v2-or-later в README; компоненты
-зависимостей имеют свои лицензии. Исходники MC и бинарники здесь не распространяются.
+зависимостей имеют свои лицензии. Исправленные исходники MC распространяются
+в `vendor/mc` со своими лицензиями; готовые бинарники в Git не включены.

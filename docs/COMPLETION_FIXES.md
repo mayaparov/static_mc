@@ -116,3 +116,40 @@ regression_rejected_input.py: fifteen queued-input/save/reopen cases across five
 single-byte Cyrillic codepages. Warning lifecycle New/Load/reopen and width40
 visibility passed;89 locale/charset text/exit controls and input/editing/display
 regressions passed. Full independent review/deployment remain separate gates.
+
+## 0019 — Configured editor display charset, not locale fallback
+
+Review11's editor output concern was reproduced: UTF8 source, CP1251 effective
+locale, KOI8-R configured display produced mojibake, while matching CP1251 worked.
+The editor wide-output adapter still used wcrtomb(current locale); viewer0017
+already used the configured display charset. 0019 converts wide output through
+the configured single-byte display charset, retaining the UTF8 S-Lang fast path
+and '?' for unrepresentable scalars. Arbitrary multibyte displays are not claimed.
+
+Candidate11 targeted controls: eight source/display combinations visible and
+byte-exact, plus one unrepresentable scalar placeholder with bytes preserved;
+all exits clean. Persistent regression_editor_display.py covers the eight pairs.
+Candidate11 SHA256:
+`b0eda4604c80357812c9bd96b51e567b4004ce2fd21764781a6f68ff67692461`.
+Full qualification and independent review are separate gates, not inferred here.
+
+## 0020–0021 — Unicode search and replacement
+
+0020 repairs UTF16 search/replace dialog byte boundaries, replacement field
+mapping and input ownership. 0021 decodes single-byte legacy markers during
+Unicode search and maps replacements back without deleting text when a scalar
+cannot be represented. The fixes and GPL notices are retained in `patches/`;
+the imported `vendor/mc` tree already includes them. Installed-binary drivers:
+`regression_utf16_dialogs.py` and `regression_unicode_search.py`.
+
+## Git source distribution and toolchain lock
+
+The default build no longer needs the supplier archive: `vendor/mc` contains
+the complete 495-file patched source tree, byte-identical to the patched tree
+used by the 2026-10-25 Debian documentation validation. A manifest checks every
+file. Debian tools and static library package versions are mandatory via
+`toolchain/debian13-amd64.lock`; libiconv remains checksum-pinned source download.
+Local import checks: 14 unit tests, EOF 216/216, UTF16 337/337 and UTF8 codec
+controls in C/C.UTF-8 passed. All 133 lock entries match the qualified VM.
+The new Git-based build/install procedure still requires fresh-VM validation
+after owner publication; historical build results do not imply that gate passed.
