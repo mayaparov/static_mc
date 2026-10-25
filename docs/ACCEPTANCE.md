@@ -51,7 +51,7 @@ sha256sum "$STATIC/install/bin/mc" "$BASELINE/install/bin/mc"
 ```
 
 Не перемещать installed prefix и не проверять detached binary. Сохранить
-logs/patches.sha256, source-before/source-patched/source-after.json,
+logs/patches.sha256, source-before/source-patched/source-after.sha256 (исторические сборки: .json),
 configure/build/install logs, config.h/config.log и verification. В unpatched
 logs/patches.sha256 содержит только series hash, не hashes применённых патчей.
 Static verifier обязан пройти; dynamic с INTERP не удовлетворяет этому условию.

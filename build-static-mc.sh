@@ -50,7 +50,7 @@ done
 source /etc/os-release
 [[ ${ID:-} == debian && ${VERSION_ID:-} == 13 ]] || die 'Supported build host: Debian 13'
 [[ $(dpkg --print-architecture) == amd64 ]] || die 'Supported architecture: amd64'
-for tool in realpath sha256sum python3; do
+for tool in realpath sha256sum; do
     command -v "$tool" >/dev/null || die "Missing prerequisite: $tool"
 done
 work=$(realpath -m -- "$work")
@@ -67,7 +67,7 @@ if [[ -n $archive ]]; then
     actual=$(sha256sum -- "$archive")
     [[ ${actual%% *} == "$expected" ]] || die 'Archive SHA256 mismatch; no dependencies installed'
 else
-    python3 "$SCRIPT_DIR/scripts/source_tree.py" check
+    bash "$SCRIPT_DIR/scripts/source_tree.sh" check
 fi
 if [[ $linkage == static ]]; then
     [[ -n $iconv_archive ]] || die 'Static build requires --libiconv-archive (no glibc gconv fallback)'
@@ -89,11 +89,11 @@ cat /etc/os-release
 uname -a
 dpkg-query -W > "$work/logs/packages-before.txt"
 if ((install_deps)); then
-    python3 "$SCRIPT_DIR/scripts/toolchain.py" install > "$work/logs/apt-install.log" 2>&1
+    bash "$SCRIPT_DIR/scripts/toolchain.sh" install > "$work/logs/apt-install.log" 2>&1
 fi
-python3 "$SCRIPT_DIR/scripts/toolchain.py" check
+bash "$SCRIPT_DIR/scripts/toolchain.sh" check
 cp "$SCRIPT_DIR/toolchain/debian13-amd64.lock" "$work/logs/"
-for tool in gcc make ar pkg-config msgfmt perl mawk file readelf nm strings ldd; do
+for tool in gcc make ar pkg-config msgfmt mawk file readelf nm strings ldd; do
     command -v "$tool" >/dev/null || die "Missing command: $tool"
 done
 dpkg-query -W > "$work/logs/packages-build.txt"
@@ -101,13 +101,19 @@ gcc --version
 ld --version
 make --version
 if [[ -n $archive ]]; then
-    python3 "$SCRIPT_DIR/scripts/source_archive.py" "$archive" "$work/source"
+    if [[ $patch_mode == patched ]]; then
+        command -v patch >/dev/null || die "Patched historical archive mode requires patch"
+    fi
+    bash "$SCRIPT_DIR/scripts/source_archive.sh" "$archive" "$work/source"
+    mkdir "$work/source/nested"
+    bash "$SCRIPT_DIR/scripts/source_archive.sh" "$work/source/mc-4.6.4-utf16-1.tar.gz" "$work/source/nested"
+    mv "$work/source/nested/mc-4.6.4-utf16-1" "$work/source/"
     src="$work/source/mc-4.6.4-utf16-1"
 else
-    python3 "$SCRIPT_DIR/scripts/source_tree.py" copy "$work/source/mc"
+    bash "$SCRIPT_DIR/scripts/source_tree.sh" copy "$work/source/mc"
     src="$work/source/mc"
 fi
-python3 "$SCRIPT_DIR/scripts/source_archive.py" --snapshot "$src" > "$work/logs/source-before.json"
+bash "$SCRIPT_DIR/scripts/source_tree.sh" snapshot "$src" > "$work/logs/source-before.sha256"
 printf 'Patch mode: %s\nLinkage: %s\n' "$patch_mode" "$linkage"
 sha256sum "$SCRIPT_DIR/patches/series" > "$work/logs/patches.sha256"
 if [[ $patch_mode == patched && -n $archive ]]; then
@@ -123,7 +129,7 @@ if [[ $patch_mode == patched && -n $archive ]]; then
             < "$SCRIPT_DIR/patches/$name" > "$work/logs/$name.apply.log" 2>&1
     done < "$SCRIPT_DIR/patches/series"
 fi
-python3 "$SCRIPT_DIR/scripts/source_archive.py" --snapshot "$src" > "$work/logs/source-patched.json"
+bash "$SCRIPT_DIR/scripts/source_tree.sh" snapshot "$src" > "$work/logs/source-patched.sha256"
 unset CC CFLAGS CPPFLAGS LDFLAGS LIBS CPP GLIB_CONFIG PKG_CONFIG_PATH PKG_CONFIG_LIBDIR
 unset CONFIG_SITE CONFIG_SHELL MAKEFLAGS MFLAGS CPATH C_INCLUDE_PATH LIBRARY_PATH
 link_flags=
@@ -132,11 +138,7 @@ if [[ $linkage == static ]]; then
     # The checksum is verified before extraction. Retain sources/build objects for
     # license compliance and relinking; no prebuilt third-party library is used.
     mkdir "$work/libiconv-source" "$work/libiconv-build"
-    python3 - "$iconv_archive" "$work/libiconv-source" <<'PY'
-import sys, tarfile
-with tarfile.open(sys.argv[1]) as archive:
-    archive.extractall(sys.argv[2], filter='data')
-PY
+    bash "$SCRIPT_DIR/scripts/source_archive.sh" "$iconv_archive" "$work/libiconv-source"
     cd "$work/libiconv-build"
     "$work/libiconv-source/libiconv-1.18/configure" \
         --prefix="$work/libiconv-install" --disable-shared --enable-static \
@@ -162,7 +164,7 @@ cd -- "$work/build"
     > "$work/logs/configure.log" 2>&1
 make -j"$jobs" > "$work/logs/build.log" 2>&1
 make install > "$work/logs/install.log" 2>&1
-python3 "$SCRIPT_DIR/scripts/source_archive.py" --snapshot "$src" > "$work/logs/source-after.json"
+bash "$SCRIPT_DIR/scripts/source_tree.sh" snapshot "$src" > "$work/logs/source-after.sha256"
 if [[ $linkage == static ]]; then
     "$SCRIPT_DIR/verify-static-mc.sh" "$work/install/bin/mc" "$work/verification"
     for symbol in __wrap_iconv_open __wrap_iconv __wrap_iconv_close libiconv_open libiconv libiconv_close; do

@@ -22,8 +22,8 @@ dynamic-контроль: `--linkage dynamic`.
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y --no-install-recommends python3 curl ca-certificates
-python3 scripts/toolchain.py install
+sudo apt-get install -y --no-install-recommends curl ca-certificates
+bash scripts/toolchain.sh install
 mkdir -p "$HOME/mc-inputs"
 curl --fail --location --proto '=https' --tlsv1.2 \
   https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.18.tar.gz \
@@ -57,6 +57,7 @@ viewer handlers и subshell запускают внешние программы
 ## Документация и проверки
 
 * [BUILD](docs/BUILD.md): зависимости, параметры, диагностика.
+* [Минимальный набор сборки](docs/MINIMAL_BUILD.md): без Python и полного Perl.
 * [Разбор скриптов](docs/SCRIPT_WALKTHROUGH.md): команды, причины, побочные эффекты.
 * [Runtime requirements](docs/RUNTIME_REQUIREMENTS.md).
 * [Происхождение и лицензии](docs/SOURCE_PROVENANCE.md).
@@ -67,8 +68,10 @@ viewer handlers и subshell запускают внешние программы
 
 ```sh
 ./verify-static-mc.sh "$HOME/mc-static-build/install/bin/mc" ./artifacts/verify
+bash tests/test_build_helpers.sh
+# Необязательные расширенные тесты; Python не нужен для сборки:
+sudo apt-get install --no-install-recommends python3 python3-pyte bubblewrap
 python3 -m unittest discover -s tests -v
-sudo apt-get install --no-install-recommends python3-pyte bubblewrap
 python3 tests/smoke_utf8.py \
   --binary "$HOME/mc-static-build/install/bin/mc" \
   --output ./artifacts/smoke --isolated

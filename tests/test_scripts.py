@@ -1,24 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Fast, non-building checks; run with python3 -m unittest discover -s tests."""
-import importlib.util
-import io
 from pathlib import Path
 import subprocess
-import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('source_archive', ROOT / 'scripts/source_archive.py')
-archive_module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(archive_module)
-spec = importlib.util.spec_from_file_location('source_tree', ROOT / 'scripts/source_tree.py')
-tree_module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(tree_module)
-spec = importlib.util.spec_from_file_location('toolchain', ROOT / 'scripts/toolchain.py')
-toolchain_module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(toolchain_module)
 
 
 class ScriptsTest(unittest.TestCase):
@@ -72,53 +59,21 @@ class ScriptsTest(unittest.TestCase):
         self.assertNotIn('return __real_', wrapper)
 
     def test_vendored_source_manifest(self):
-        self.assertEqual(tree_module.verify(), ROOT / 'vendor/mc')
+        subprocess.run(['bash', str(ROOT / 'scripts/source_tree.sh'), 'check'], check=True)
         self.assertTrue((ROOT / 'vendor/mc/COPYING').is_file())
         self.assertIn('GNU GENERAL PUBLIC LICENSE', (ROOT / 'vendor/mc/COPYING').read_text())
         source = (ROOT / 'build-static-mc.sh').read_text()
-        self.assertIn('scripts/source_tree.py" copy', source)
-        self.assertIn('scripts/toolchain.py" check', source)
+        self.assertIn('scripts/source_tree.sh" copy', source)
+        self.assertIn('scripts/toolchain.sh" check', source)
         self.assertIn('$patch_mode == patched && -n $archive', source)
 
-    def test_source_tree_tampering_rejected(self):
-        import hashlib
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            (root / 'checksums').mkdir()
-            (root / 'vendor/mc').mkdir(parents=True)
-            source = root / 'vendor/mc/file'
-            source.write_bytes(b'original')
-            (root / 'checksums/mc-files.sha256').write_text(
-                hashlib.sha256(b'original').hexdigest() + '  vendor/mc/file\n')
-            tree_module.verify(root)
-            source.write_bytes(b'changed')
-            with self.assertRaises(ValueError):
-                tree_module.verify(root)
-            source.write_bytes(b'original')
-            extra = root / 'vendor/mc/extra'
-            extra.write_text('extra')
-            with self.assertRaises(ValueError):
-                tree_module.verify(root)
-            extra.unlink()
-            extra.symlink_to(source)
-            with self.assertRaises(ValueError):
-                tree_module.verify(root)
-
-    def test_toolchain_lock_and_mismatch(self):
-        entries = toolchain_module.load_lock(ROOT / 'toolchain/debian13-amd64.lock')
-        self.assertEqual(dict(entries)['gcc-14'], '14.2.0-19')
-        with patch.object(toolchain_module.subprocess, 'run') as run:
-            run.return_value = subprocess.CompletedProcess([], 0, 'install ok installed\t1.2', '')
-            self.assertEqual(toolchain_module.check([('example', '1.2')]), [])
-            self.assertTrue(toolchain_module.check([('example', '1.3')]))
-            run.return_value = subprocess.CompletedProcess([], 1, '', 'missing')
-            self.assertTrue(toolchain_module.check([('example', '1.2')]))
-        with tempfile.TemporaryDirectory() as temp:
-            lock = Path(temp) / 'lock'
-            for content in ['', 'pkg=1\npkg=2\n', 'pkg;bad=1\n']:
-                lock.write_text(content)
-                with self.assertRaises(ValueError):
-                    toolchain_module.load_lock(lock)
+    def test_shell_source_and_toolchain_helpers(self):
+        subprocess.run(['bash', str(ROOT / 'tests/test_build_helpers.sh')], check=True)
+        source = (ROOT / 'build-static-mc.sh').read_text()
+        self.assertNotIn('python3', source)
+        lock = (ROOT / 'toolchain/debian13-amd64.lock').read_text()
+        self.assertNotIn('python3', lock)
+        self.assertNotIn('libglib2.0-dev=', lock)
 
     def test_dynamic_binary_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -146,20 +101,6 @@ class ScriptsTest(unittest.TestCase):
                                      '/bin/true', temp], capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(sentinel.read_text(), 'keep')
-
-    def test_archive_escape_rejected(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            archive = root / 'bad.tar.gz'
-            with tarfile.open(archive, 'w:gz') as stream:
-                member = tarfile.TarInfo('../escaped')
-                member.size = 1
-                stream.addfile(member, io.BytesIO(b'x'))
-            destination = root / 'dest'
-            destination.mkdir()
-            with self.assertRaises(tarfile.FilterError):
-                archive_module.extract(archive, destination)
-            self.assertFalse((root / 'escaped').exists())
 
     def test_fixture(self):
         text = (ROOT / 'tests/fixtures/input.txt').read_text()

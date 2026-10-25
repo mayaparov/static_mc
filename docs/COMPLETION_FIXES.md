@@ -153,3 +153,11 @@ Local import checks: 14 unit tests, EOF 216/216, UTF16 337/337 and UTF8 codec
 controls in C/C.UTF-8 passed. All 133 lock entries match the qualified VM.
 The new Git-based build/install procedure still requires fresh-VM validation
 after owner publication; historical build results do not imply that gate passed.
+### Minimal build follow-up (2026-10-26)
+
+Replaced Python build helpers with Bash/GNU base utilities, switched GLib
+development dependency to libgio-2.0-dev, and reduced the lock from 133 to
+99 entries. Full Perl and patch are no longer normal Git-build prerequisites.
+Two static builds passed in an independent VM, including one after removing
+Python interpreters. Final lock check and standalone Bash helper tests passed.
+Expanded PTY regressions were not repeated for these binaries.
