@@ -13,6 +13,7 @@ Usage: build-static-mc.sh --work-dir NEW_DIR [OPTIONS]
   --jobs N         Parallel compilation jobs (default: 2).
   --patch-mode M   patched (default), vendored source; unpatched requires archive.
   --linkage M      static (default) or dynamic (comparison build).
+  --with-included-gettext  Opt in to bundled gettext for the static vendored build.
   -h, --help       Show help without changing the system.
 Requires Debian 13 amd64 and toolchain/debian13-amd64.lock versions.
 Run as a normal user, NOT with sudo. NEW_DIR must not exist; keep it after build:
@@ -20,7 +21,7 @@ the installed MC embeds NEW_DIR/install as its runtime data prefix.
 EOF
 }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-archive= work= iconv_archive= jobs=2 install_deps=0 patch_mode=patched linkage=static
+archive= work= iconv_archive= jobs=2 install_deps=0 patch_mode=patched linkage=static bundled_gettext=0
 while (($#)); do
     case "$1" in
         --source-archive|--work-dir|--jobs|--patch-mode|--linkage|--libiconv-archive)
@@ -35,6 +36,7 @@ while (($#)); do
             esac
             shift 2 ;;
         --install-deps) install_deps=1; shift ;;
+        --with-included-gettext) bundled_gettext=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) die "Unknown option: $1" ;;
     esac
@@ -44,6 +46,10 @@ done
 [[ $patch_mode == patched || $patch_mode == unpatched ]] || die 'Invalid --patch-mode'
 [[ $linkage == static || $linkage == dynamic ]] || die 'Invalid --linkage'
 [[ $patch_mode == patched || -n $archive ]] || die 'Unpatched baseline requires --source-archive'
+if ((bundled_gettext)); then
+    [[ $linkage == static && $patch_mode == patched && -z $archive ]] ||
+        die '--with-included-gettext requires static vendored patched source'
+fi
 ((EUID != 0)) || die 'Do not run the build as root; use --install-deps for apt'
 [[ -r /etc/os-release ]] || die 'Cannot identify the operating system'
 # shellcheck disable=SC1091
@@ -145,12 +151,31 @@ if [[ $linkage == static ]]; then
         --enable-extra-encodings --disable-nls > "$work/logs/libiconv-configure.log" 2>&1
     make -j"$jobs" > "$work/logs/libiconv-build.log" 2>&1
     make install > "$work/logs/libiconv-install.log" 2>&1
-    gcc -Wall -Wextra -Werror -I"$work/libiconv-install/include" \
+    # NUL delimiters preserve each argument exactly, including whitespace and newlines.
+    # Store only this explicit command and its outputs, never the environment.
+    compile_wrapper() {
+        local name=$1 rc
+        shift
+        printf '%s\0' "$PWD" > "$work/logs/$name.cwd"
+        printf '%s\0' "$@" > "$work/logs/$name.argv"
+        if "$@" > "$work/logs/$name.stdout" 2> "$work/logs/$name.stderr"; then
+            rc=0
+        else
+            rc=$?
+        fi
+        printf '%s\n' "$rc" > "$work/logs/$name.exit"
+        cat "$work/logs/$name.stdout"
+        cat "$work/logs/$name.stderr" >&2
+        return "$rc"
+    }
+    compile_wrapper iconv-wrap gcc -Wall -Wextra -Werror -I"$work/libiconv-install/include" \
         -c "$SCRIPT_DIR/scripts/iconv-wrap.c" -o "$work/iconv-wrap.o"
-    gcc -Wall -Wextra -Werror -I"$work/libiconv-install/include" \
+    compile_wrapper wchar-wrap gcc -Wall -Wextra -Werror -I"$work/libiconv-install/include" \
         -c "$SCRIPT_DIR/scripts/wchar-wrap.c" -o "$work/wchar-wrap.o"
     export PKG_CONFIG='pkg-config --static'
-    link_flags="-static -Wl,--wrap=iconv_open,--wrap=iconv,--wrap=iconv_close -Wl,-Map=$work/logs/link.map"
+    # GNU ld substitutes the output name for %, keeping each map beside its
+    # executable and preventing parallel or later utility links overwriting it.
+    link_flags="-static -Wl,--wrap=iconv_open,--wrap=iconv,--wrap=iconv_close -Wl,-Map=%.map"
     for function in mbrtowc mbrlen wcrtomb mbsrtowcs wcsrtombs mbstowcs wcstombs btowc __mbrtowc __wcrtomb __mbsrtowcs __wcsrtombs __btowc; do
         link_flags+=" -Wl,--wrap=$function"
     done
@@ -158,10 +183,45 @@ if [[ $linkage == static ]]; then
 else
     export PKG_CONFIG=pkg-config
 fi
+# Enable the private messages category only for the specifically qualified
+# static libc archive.  Other builds do not compile this compatibility path.
+private_messages_flags=
+if [[ $linkage == static && $patch_mode == patched && -z $archive ]]; then
+    libc_archive=$(gcc -print-file-name=libc.a)
+    [[ -f $libc_archive && -r $libc_archive ]] || die 'Compiler-selected libc.a is unavailable'
+    libc_archive=$(realpath -e -- "$libc_archive")
+    sha256sum -- "$libc_archive" > "$work/logs/qualified-libc.sha256"
+    libc_hash=$(awk 'NR == 1 {print $1}' "$work/logs/qualified-libc.sha256")
+    [[ $libc_hash == 679612af043ab6a3eb9af24136b8d0c9ba1e10114f047271386ee7fa37031326 ]] || \
+        die 'Compiler-selected libc.a does not match qualified private locale ABI'
+    private_messages_flags=-DMC_PRIVATE_MESSAGES_QUALIFIED=1
+fi
 cd -- "$work/build"
-"$src/configure" --prefix="$work/install" --with-screen=slang \
-    CPPFLAGS="-I$src/src" LDFLAGS="$link_flags" LIBS="$extra_libs" \
+configure_gettext=()
+if ((bundled_gettext)); then
+    configure_gettext+=(--with-included-gettext)
+fi
+"$src/configure" --prefix="$work/install" --with-screen=slang "${configure_gettext[@]}" \
+    CPPFLAGS="-I$src/src $private_messages_flags" LDFLAGS="$link_flags" LIBS="$extra_libs" \
     > "$work/logs/configure.log" 2>&1
+if ((bundled_gettext)); then
+    # Rename colliding internal gettext names only for bundled intl objects.
+    # Check the generated assignment exactly once before changing the file.
+    intl_makefile="$work/build/intl/Makefile"
+    [[ -f $intl_makefile ]] || die 'Missing generated intl/Makefile'
+    if ! awk '
+        /^CPPFLAGS[[:space:]]*=/ { count++ }
+        END { if (count != 1) exit 1 }
+    ' "$intl_makefile"; then
+        die 'Expected exactly one CPPFLAGS assignment in intl/Makefile'
+    fi
+    namespace_flags='-D_nl_expand_alias=mc_bundled_nl_expand_alias -D_nl_explode_name=mc_bundled_nl_explode_name -D_nl_find_domain=mc_bundled_nl_find_domain -D_nl_find_msg=mc_bundled_nl_find_msg -D_nl_load_domain=mc_bundled_nl_load_domain -D_nl_make_l10nflist=mc_bundled_nl_make_l10nflist -D_nl_msg_cat_cntr=mc_bundled_nl_msg_cat_cntr -D_nl_normalize_codeset=mc_bundled_nl_normalize_codeset'
+    awk -v flags="$namespace_flags" '
+        /^CPPFLAGS[[:space:]]*=/ { $0 = $0 " " flags }
+        { print }
+    ' "$intl_makefile" > "$intl_makefile.tmp"
+    mv -- "$intl_makefile.tmp" "$intl_makefile"
+fi
 make -j"$jobs" > "$work/logs/build.log" 2>&1
 make install > "$work/logs/install.log" 2>&1
 bash "$SCRIPT_DIR/scripts/source_tree.sh" snapshot "$src" > "$work/logs/source-after.sha256"
