@@ -72,6 +72,19 @@ static void status_string (WEdit * edit, char *s, int w)
      */
     if (edit->curs1 < edit->last_byte) {
         mc_wchar_t cur_byte = edit_get_byte (edit, edit->curs1);
+#if defined(UTF8) && defined(HAVE_CHARSET)
+        /* Render legacy storage bytes like the displayed document, without editing them. */
+        if (!glbl_cpsource_isUTF
+            && !glbl_cpsource_isUTF16BE && !glbl_cpsource_isUTF16LE
+            && glbl_cpsource >= 0
+            && cur_byte >= BINARY_CHAR_OFFSET + 128
+            && cur_byte < BINARY_CHAR_OFFSET + 256) {
+            char byte[2];
+            byte[0] = (char) (cur_byte - BINARY_CHAR_OFFSET);
+            byte[1] = '\0';
+            cur_byte = one_from_sourceCP_to_UTC4INTERNAL (byte);
+        }
+#endif
         mc_wchar_t cur_byte2 = cur_byte;
 #ifndef UTF8
 	g_snprintf (byte_str, sizeof (byte_str), "CP: %s %c %3d 0x%02X",
@@ -84,7 +97,7 @@ static void status_string (WEdit * edit, char *s, int w)
             mbstate_t mbs;
             memset (&mbs, 0, sizeof (mbs));
             if (wcrtomb(&cur_8bit_byte, cur_byte, &mbs) == 1) {
-                cur_byte = cur_8bit_byte;
+                cur_byte = (unsigned char) cur_8bit_byte;
             }
         }
         g_snprintf (byte_str, sizeof(byte_str), "%lc %3d 0x%02X",
