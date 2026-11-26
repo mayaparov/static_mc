@@ -1628,21 +1628,20 @@ list_append_unique (GList *list, char *text)
      * starting from the second last entry to make sure that we
      * are not removing the current link.
      */
-    list = g_list_append (list, text);
-    list = g_list_last (list);
-    lastlink = g_list_previous (list);
+    list = g_list_append (g_list_first (list), text);
+    lastlink = g_list_previous (g_list_last (list));
 
     while (lastlink) {
 	newlink = g_list_previous (lastlink);
 	if (!strcmp ((char *) lastlink->data, text)) {
 	    g_free (lastlink->data);
-	    g_list_remove_link(list, lastlink);
+	    list = g_list_remove_link (list, lastlink);
 	    g_list_free_1 (lastlink);
 	}
 	lastlink = newlink;
     }
 
- return list;
+ return g_list_last (list);
 }
 
 /* Following code heavily borrows from libiberty, mkstemps.c */
