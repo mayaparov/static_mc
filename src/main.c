@@ -25,6 +25,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <locale.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1994,6 +1995,7 @@ print_mc_usage (poptContext ctx, FILE *stream)
 {
 #ifndef WITH_POPT_LIB
     int leftColWidth;
+    size_t byte_width, column_width, delta;
 #endif
 
     poptSetOtherOptionHelp (ctx,
@@ -2002,9 +2004,19 @@ print_mc_usage (poptContext ctx, FILE *stream)
     /* print help for options */
 #ifndef WITH_POPT_LIB
     leftColWidth = poptPrintHelp (ctx, stream, 0);
-/*    fprintf (stream, "  %-*s   %s\n", leftColWidth, _("+number"), */
-    fprintf (stream, "  %-*s   %s\n", leftColWidth + strlen(_("+number"))
-             - mbstrlen(_("+number")), _("+number"),
+    byte_width = strlen (_("+number"));
+    column_width = mbstrlen (_("+number"));
+    /* Keep the translated label aligned using an int field width. */
+    if (byte_width >= column_width) {
+        delta = byte_width - column_width;
+        if (delta <= INT_MAX && leftColWidth <= INT_MAX - (int) delta)
+            leftColWidth += (int) delta;
+    } else {
+        delta = column_width - byte_width;
+        if (delta <= INT_MAX && leftColWidth >= INT_MIN + (int) delta)
+            leftColWidth -= (int) delta;
+    }
+    fprintf (stream, "  %-*s   %s\n", leftColWidth, _("+number"),
 #else
     poptPrintHelp (ctx, stream, 0);
     fprintf (stream, "  %-*s   %s\n", 0, _("+number"),
