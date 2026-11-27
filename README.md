@@ -42,11 +42,16 @@ bash scripts/toolchain.sh check
 Точные версии определяет [lock-файл](toolchain/debian13-amd64.lock).
 Ключевые группы: GCC, GNU Make, Binutils, `libc6-dev`, `libgcc-14-dev`,
 `libgio-2.0-dev`, PCRE2, sysprof, S-Lang, GPM, gettext (включая `msgfmt`),
-pkgconf, mawk, Bash, coreutils, findutils, tar, gzip и file. Для загрузки
-архива необходимы curl и ca-certificates. Bundled не отменяет зависимость
+pkgconf, mawk, Bash, dash (POSIX shell), coreutils, findutils, grep, sed,
+tar, gzip и file. Lock содержит 104 закреплённые позиции, включая базовые
+пакеты; это не полный перечень установленной системы. Git, APT, sudo, curl
+и ca-certificates относятся к предварительной подготовке среды и не закреплены
+этим lock. Bundled не отменяет зависимость
 от инструментов gettext для обработки каталогов сообщений. Python,
 Autoconf и Automake не требуются для существующей процедуры.
 Несовпадения lock не допускаются; используйте совместимое окружение.
+Пять добавленных базовых утилит сверены по сохранённым спискам пакетов
+Default и Bundled; это не новая проверка сборки с расширенным lock.
 
 ### Проверка
 
