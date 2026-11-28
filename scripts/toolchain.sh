@@ -3,7 +3,14 @@
 set -Eeuo pipefail
 export LC_ALL=C
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-[[ $# == 1 && ($1 == check || $1 == install) ]] || { echo 'Usage: toolchain.sh check|install' >&2; exit 1; }
+if [[ $# == 2 && $1 == snapshot-install && $2 == --disposable-debian13-vm ]]; then
+    mode=snapshot-install
+elif [[ $# == 1 && ($1 == check || $1 == install) ]]; then
+    mode=$1
+else
+    echo 'Usage: toolchain.sh check|install|snapshot-install --disposable-debian13-vm' >&2
+    exit 1
+fi
 declare -a entries=()
 declare -A seen=()
 while IFS= read -r line || [[ -n $line ]]; do
@@ -15,9 +22,12 @@ while IFS= read -r line || [[ -n $line ]]; do
     entries+=("$line")
 done < "$ROOT/toolchain/debian13-amd64.lock"
 ((${#entries[@]})) || { echo 'Empty toolchain lock' >&2; exit 1; }
-if [[ $1 == install ]]; then
+if [[ $mode == install ]]; then
     sudo apt-get update
     sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${entries[@]}"
+elif [[ $mode == snapshot-install ]]; then
+    source "$ROOT/scripts/snapshot-toolchain.sh"
+    snapshot_install "${entries[@]}"
 fi
 failed=0
 for line in "${entries[@]}"; do

@@ -20,6 +20,13 @@
 
 `build.sh` устанавливает закреплённые зависимости через sudo/APT и загружает
 архив libiconv в `$HOME/mc-inputs/` с проверкой SHA-256.
+Для исторической среды существует отдельный явный opt-in, только в чистой
+одноразовой Debian 13 amd64 VM, которую готовит оператор:
+`bash scripts/snapshot-toolchain.sh --disposable-debian13-vm`.
+После успешной проверки установленных версий используйте
+`./build.sh --prepared-toolchain --work-dir "$HOME/mc-static-default"`
+(обычный APT не вызывается). Не применяйте исторический режим для обновления
+хоста; требования и ограничения приведены в [TOOLCHAIN.md](docs/TOOLCHAIN.md).
 
 ### Bundled
 
