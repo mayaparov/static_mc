@@ -1,47 +1,75 @@
-# Static codecs and text runtime contract
+# Статические преобразования кодировок
 
-The original -static glibc binary could still dlopen gconv CP1251/KOI8-R/IBM866
-and then shared libc/loader. ELF headers alone did not establish text independence.
+Прежний бинарный файл MC, статически скомпонованный с glibc, мог при
+преобразовании CP1251, KOI8-R и IBM866 загружать модули gconv, а затем
+разделяемые libc и загрузчик. Проверки заголовков ELF для подтверждения
+независимости текстовых операций от этих библиотек было недостаточно.
 
-Static builds now require pinned GNU libiconv1.18 source, build libiconv.a with
-extra encodings (including installed CP437/CP852), and link wrappers for iconv
-open/convert/close. GNU ld --wrap also covers references inside system GLib.a,
-not only MC compilation units. No LD_PRELOAD or shared libiconv is used.
+При сборке теперь используется GNU libiconv 1.18 закреплённой версии.
+Из исходников собирается статическая libiconv.a с дополнительными
+кодировками, в том числе CP437 и CP852. Вызовы открытия, преобразования и
+закрытия iconv направляются через обёртки. Параметр GNU ld `--wrap`
+охватывает также обращения из системной GLib.a, а не только из исходников
+MC. LD_PRELOAD и разделяемая libiconv не нужны.
 
-Native single-byte terminal locales have a second route: C multibyte functions
-and glibc regex's internal __btowc. wchar-wrap.c implements those entry points
-with static codecs. The supported locale conversion contract is UTF8 (including
-fragmented input) and single-byte locales. Stateful/multibyte legacy terminal
-locales are not advertised. UTF16 is a document encoding, not terminal locale.
-Source UTF8/UTF16/single-byte text remains handled by the existing document paths.
+Для нативных однобайтовых локалей терминала есть и другой путь преобразований:
+функции C для многобайтовых символов и внутренняя функция glibc regex
+`__btowc`. В `wchar-wrap.c` эти вызовы обрабатываются через статические
+кодеки. Поддерживаемая область преобразований локали включает UTF-8
+(в том числе поступающий частями ввод) и однобайтовые локали. Поддержка
+устаревших многобайтовых локалей и кодировок с состоянием не заявлена.
+UTF-16 остаётся кодировкой документа, а не терминала. Текст документов
+в UTF-8, UTF-16 и однобайтовых кодировках обрабатывается существующими
+ветвями MC.
 
-Dependencies still include runtime *data*: locale, terminfo, installed MC prefix,
-NSS files, writable HOME/tmp. External helpers/subshell/archive programs have
-their own dependencies. This is not a promise to run arbitrary shell commands
-without a shell or to support all network/NSS backends without modules.
+При запуске всё ещё требуются данные локали, каталог установки MC,
+доступные для записи HOME и /tmp, а потребность в terminfo и файлах NSS
+зависит от терминала и конфигурации NSS. У внешних утилит,
+вспомогательной командной оболочки и архиваторов свои зависимости.
+Поддержку произвольных команд без shell или всех сетевых и NSS-механизмов
+без модулей это не гарантирует.
 
-Validation must combine file/readelf/ldd with actual no-so filesystem controls,
-strace after MC exec and /proc/PID/maps in ordinary environments. Include every
-installed charset and native CP1251/KOI8-R/CP866 locales. A successful process
-exit is insufficient: assert visible text and exact save/reopen bytes.
+## Исправления и границы проверок
 
-Patch0020 additionally fixes UTF16 search/replace dialog wire-byte truncation,
-replacement field mapping, and input2/input3 ownership. Single-byte dialog paths
-are preserved. `testing:tests/regression_utf16_dialogs.py` tests UTF16BE/LE and UTF8 control.
+Патч 0020 исправляет усечение байтов строк в диалогах поиска и замены
+UTF-16, сопоставление полей замены и владение памятью input2/input3.
+Однобайтовые режимы диалога сохранены. В исторической ветке
+`testing:tests/regression_utf16_dialogs.py` покрывает UTF-16BE/LE
+и контрольный случай UTF-8.
 
-Patch0021 then decodes legacy buffer markers for Unicode search while preserving
-one-character offsets, keeps dialog strings in terminal encoding, and maps
-replacement scalars back to legacy markers. An unrepresentable replacement is
-rejected before deleting source text. UTF16 is explicitly excluded from the
-single-byte marker branch. `testing:tests/regression_unicode_search.py` covers non-ASCII
-search/replacement, rather than relying only on ASCII search in legacy files.
+Патч 0021 декодирует маркеры однобайтового буфера для поиска Unicode,
+сохраняя смещения в один символ, оставляет строки диалогов в кодировке
+терминала и преобразует символы замены обратно в маркеры. Если замена
+непредставима в кодировке, она отклоняется до удаления исходного текста.
+UTF-16 явно исключён из ветви однобайтовых маркеров.
+Исторический `testing:tests/regression_unicode_search.py` охватывает
+поиск и замену не-ASCII символов.
 
-## Licensing and rebuild materials
+В прежних опытах проверялась работа без системных .so и gconv.
+Полная проверка преобразований требует наряду с file/readelf/ldd
+контрольных испытаний в файловой системе без .so, наблюдений strace
+после запуска MC и /proc/PID/maps в обычной среде. Для полного охвата
+нужны все установленные кодировки и нативные терминальные локали
+CP1251/KOI8-R/CP866. Одного успешного кода завершения недостаточно:
+нужно сверять видимый текст и точные байты после сохранения и открытия.
 
-GNU libiconv library is LGPL2.1-or-later; its tools have separate GPL terms.
-The build retains source and objects under the work directory. Delivery must
-include source archive/checksum, upstream COPYING.LIB and corresponding source/
-build/relink recipe, alongside MC source/patches and other dependencies' license
-information. These C wrappers are GPL2.0-or-later, not covered by repository
-Apache2 documentation/tooling license. Do not distribute a binary-only bundle
-as though third-party licensing requirements disappeared with static linking.
+28 ноября 2026 года на снимке `bc54b72` обе сборки прошли по 8 из 8
+критериев обычной работы с короткими корректными текстами. Проверены
+UTF-8, UTF-16LE/BE с ручным выбором кодировки, KOI8-R в нативной
+локали, строка состояния редактора, навигация, поиск и точные байты
+сохранённого и повторно открытого файла. Это не повтор полного набора
+прежних испытаний. В частности, отсутствие INTERP и DYNAMIC в новых ELF
+не исключает условную динамическую загрузку. Условия и остальные
+ограничения приведены в [RUNTIME_REQUIREMENTS.md](RUNTIME_REQUIREMENTS.md).
+
+## Лицензии и материалы для пересборки
+
+Библиотека GNU libiconv распространяется по LGPL-2.1-or-later,
+её инструменты имеют отдельные условия GPL. Исходники и объектные файлы
+сохраняются в рабочем каталоге сборки. При поставке бинарного файла
+нужно предоставить исходный архив и его контрольную сумму, upstream
+COPYING.LIB, соответствующие исходники и инструкции по сборке и повторной
+компоновке вместе с исходниками и патчами MC и лицензионными материалами
+других зависимостей. Обёртки на C распространяются по GPL-2.0-or-later,
+а не по лицензии Apache-2.0 инструментов и документации репозитория.
+Статическая компоновка не отменяет условия лицензий сторонних компонентов.
