@@ -14,14 +14,22 @@ Usage: build-static-mc.sh --work-dir NEW_DIR [OPTIONS]
   --patch-mode M   patched (default), vendored source; unpatched requires archive.
   --linkage M      static (default) or dynamic (comparison build).
   --with-included-gettext  Opt in to bundled gettext for the static vendored build.
+  --clean-build    Remove known working source and build copies after successful verification.
+  --cleanup        Minimal PTY install; implies --clean-build and removes packages newly
+                   installed via --install-deps. Man pages and license materials go to
+                   NEW_DIR/documentation. Physical Linux console requires the full install
+                   (default or --clean-build, without --cleanup).
+                   Cannot be combined with dynamic linkage and --install-deps.
+                   Retains original source delivery and pinned archive, discards relinking objects.
+                   Newly installed conditional external programs may disappear.
   -h, --help       Show help without changing the system.
 Requires Debian 13 amd64 and toolchain/debian13-amd64.lock versions.
-Run as a normal user, NOT with sudo. NEW_DIR must not exist; keep it after build:
+Run as a normal user, NOT with sudo. NEW_DIR must not exist; keep its install prefix after build:
 the installed MC embeds NEW_DIR/install as its runtime data prefix.
 EOF
 }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-archive= work= iconv_archive= jobs=2 install_deps=0 patch_mode=patched linkage=static bundled_gettext=0
+archive= work= iconv_archive= jobs=2 install_deps=0 patch_mode=patched linkage=static bundled_gettext=0 clean_build=0 cleanup=0
 while (($#)); do
     case "$1" in
         --source-archive|--work-dir|--jobs|--patch-mode|--linkage|--libiconv-archive)
@@ -37,6 +45,8 @@ while (($#)); do
             shift 2 ;;
         --install-deps) install_deps=1; shift ;;
         --with-included-gettext) bundled_gettext=1; shift ;;
+        --clean-build) clean_build=1; shift ;;
+        --cleanup) cleanup=1; clean_build=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) die "Unknown option: $1" ;;
     esac
@@ -50,6 +60,10 @@ if ((bundled_gettext)); then
     [[ $linkage == static && $patch_mode == patched && -z $archive ]] ||
         die '--with-included-gettext requires static vendored patched source'
 fi
+if ((cleanup && install_deps)) && [[ $linkage == dynamic ]]; then
+    die '--cleanup with --install-deps requires static linkage'
+fi
+source "$SCRIPT_DIR/scripts/cleanup.sh"
 ((EUID != 0)) || die 'Do not run the build as root; use --install-deps for apt'
 [[ -r /etc/os-release ]] || die 'Cannot identify the operating system'
 # shellcheck disable=SC1091
@@ -95,7 +109,19 @@ cat /etc/os-release
 uname -a
 dpkg-query -W > "$work/logs/packages-before.txt"
 if ((install_deps)); then
-    bash "$SCRIPT_DIR/scripts/toolchain.sh" install > "$work/logs/apt-install.log" 2>&1
+    if ((cleanup)); then
+        audit="$work/logs/package-cleanup"
+        mkdir -- "$audit"
+        package_audit_begin "$audit" || die 'Cannot capture package state before installation'
+    fi
+    if ((cleanup)); then
+        bash "$SCRIPT_DIR/scripts/toolchain.sh" install --apt-archives "$audit/archives" > "$work/logs/apt-install.log" 2>&1
+    else
+        bash "$SCRIPT_DIR/scripts/toolchain.sh" install > "$work/logs/apt-install.log" 2>&1
+    fi
+    if ((cleanup)); then
+        package_audit_after "$audit" || die 'Cannot capture package state after installation'
+    fi
 fi
 bash "$SCRIPT_DIR/scripts/toolchain.sh" check
 cp "$SCRIPT_DIR/toolchain/debian13-amd64.lock" "$work/logs/"
@@ -136,15 +162,24 @@ if [[ $patch_mode == patched && -n $archive ]]; then
     done < "$SCRIPT_DIR/patches/series"
 fi
 bash "$SCRIPT_DIR/scripts/source_tree.sh" snapshot "$src" > "$work/logs/source-patched.sha256"
+cleanup_inventories=()
+if ((clean_build)); then
+    cleanup_source_inventory "$work" source "$work/logs/cleanup-source.tsv"
+    cleanup_inventories+=("$work/logs/cleanup-source.tsv")
+fi
 unset CC CFLAGS CPPFLAGS LDFLAGS LIBS CPP GLIB_CONFIG PKG_CONFIG_PATH PKG_CONFIG_LIBDIR
 unset CONFIG_SITE CONFIG_SHELL MAKEFLAGS MFLAGS CPATH C_INCLUDE_PATH LIBRARY_PATH
 link_flags=
 extra_libs='-lm -ldl'
 if [[ $linkage == static ]]; then
     # The checksum is verified before extraction. Retain sources/build objects for
-    # license compliance and relinking; no prebuilt third-party library is used.
+    # license compliance and relinking by default; no prebuilt third-party library is used.
     mkdir "$work/libiconv-source" "$work/libiconv-build"
     bash "$SCRIPT_DIR/scripts/source_archive.sh" "$iconv_archive" "$work/libiconv-source"
+    if ((clean_build)); then
+        cleanup_source_inventory "$work" libiconv-source "$work/logs/cleanup-libiconv-source.tsv"
+        cleanup_inventories+=("$work/logs/cleanup-libiconv-source.tsv")
+    fi
     cd "$work/libiconv-build"
     "$work/libiconv-source/libiconv-1.18/configure" \
         --prefix="$work/libiconv-install" --disable-shared --enable-static \
@@ -223,10 +258,17 @@ if ((bundled_gettext)); then
     mv -- "$intl_makefile.tmp" "$intl_makefile"
 fi
 make -j"$jobs" > "$work/logs/build.log" 2>&1
+if ((cleanup)); then
+    [[ ! -e $work/install && ! -L $work/install ]] ||
+        die 'Install prefix already exists before installation; refusing PTY cleanup'
+fi
 make install > "$work/logs/install.log" 2>&1
 bash "$SCRIPT_DIR/scripts/source_tree.sh" snapshot "$src" > "$work/logs/source-after.sha256"
 if [[ $linkage == static ]]; then
     "$SCRIPT_DIR/verify-static-mc.sh" "$work/install/bin/mc" "$work/verification"
+    if ((clean_build)); then
+        [[ $(cat "$work/verification/exit-code.txt") == 0 ]] || die 'Verification not confirmed'
+    fi
     for symbol in __wrap_iconv_open __wrap_iconv __wrap_iconv_close libiconv_open libiconv libiconv_close; do
         grep -Eq " [Tt] $symbol$" "$work/verification/symbols.txt" || die "Missing static codec symbol: $symbol"
     done
@@ -238,4 +280,20 @@ else
     grep -q INTERP "$work/verification/readelf.txt" || die 'Missing dynamic interpreter'
 fi
 sha256sum "$work/install/bin/mc" > "$work/logs/binary.sha256"
+if ((cleanup)); then
+    cleanup_pty_install "$work" "$src" "$SCRIPT_DIR" "$linkage" > "$work/logs/pty-cleanup.log" 2>&1 ||
+        die 'PTY install cleanup failed; see logs/pty-cleanup.log'
+    printf 'Minimal PTY profile selected. Man pages and licenses: %s/documentation\n' "$work"
+    printf 'Physical Linux console requires a full install without --cleanup.\n'
+fi
+if ((clean_build)); then
+    # Build artifact cleanup never removes final install, logs or verification.
+    cd -- "$work"
+    cleanup_build "$work" "$SCRIPT_DIR/scripts/cleanup-artifacts.txt" "${cleanup_inventories[@]}" > "$work/logs/clean-build.log" 2>&1 ||
+        die 'Build artifact cleanup failed; see logs/clean-build.log'
+fi
+if ((cleanup && install_deps)); then
+    package_cleanup "$audit" "$SCRIPT_DIR/toolchain/debian13-amd64.lock" > "$audit/cleanup.log" 2>&1 ||
+        die 'Package cleanup failed; see logs/package-cleanup/cleanup.log'
+fi
 printf 'PASS: %s/install/bin/mc\nKeep the entire install prefix at this path.\n' "$work"
