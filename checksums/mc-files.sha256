@@ -250,7 +250,7 @@ b9f7fa197924fccfee4f2c484794cc426b42f1b4be605bd6ef6265c7c769587e  vendor/mc/src/
 9ab4ee658a968fc94207bdf98cdf2ad89cc1ad813493a45b1a5180e60f76c18c  vendor/mc/src/cons.saver.c
 35d32f41ff8486230f86ba71ae932e9a5bfb9b10ee5e75230a97e02f73ba6bb7  vendor/mc/src/cons.saver.h
 9a5c30b3aee448fc42208e7d4c7dd131d8dd98f0005a39b148e8259281131d95  vendor/mc/src/dialog.c
-6858ded035fa729e18b36062795de05598c086597bb506e0d69a810b63bf4c90  vendor/mc/src/dialog.h
+d3732e7c7866ee6e8677c069b8c752622219e481f84fcced81a2383df7989bdc  vendor/mc/src/dialog.h
 9bad3abc1ffa45f2c173afd1d8501185a7d5ca3cca13e6e4ac667e1ff1cc9cc1  vendor/mc/src/dir.c
 d26a8df2c14587f7eddc6910326298ea7c4bf0b29e0f1bea1e6c49417f3b4270  vendor/mc/src/dir.h
 f5b76d6d86ae43c7ac37c60645f272e89cd6acbce0127315c0067501566f1ca3  vendor/mc/src/ecs-test.c
@@ -375,7 +375,7 @@ d9f04cf5f5b16c3aa26e048df9c0a2967aae316622f8197dfa739727d163becf  vendor/mc/src/
 5f450bec76d2425873fdd70293de6c1c71c55fbd07d9faac3be74636441db261  vendor/mc/src/vfsdummy.h
 df191ec1d37c23e247211c1186076b2527445ea94016272f854e3e58dbad2918  vendor/mc/src/view.c
 839c459f5392674ec368449dacbaa8888ae3eff60bc14cc354253bed85c2e9a0  vendor/mc/src/view.h
-c089342734d3098496d79b47009d150aba2d2af1b3fc8b717c75f9ea0d6f3a26  vendor/mc/src/widget.c
+fc11fd89cd7be90a66d7b7c00a3fddf8fb76846589d5ecb6c56b21f738872dc1  vendor/mc/src/widget.c
 f890ae4c8fed6dd1bbe8e4a9191df6b2c06ca5a04675052ee9f1f236c23638fd  vendor/mc/src/widget.h
 55b1dab699d81d4a929dbba2cfdcb06b4e258ce1390c4ceeb93949087abdc506  vendor/mc/src/win.c
 94730187d0444701b6d93fa50da2b8a5fa6aaa005adbd1cbffe418c0b0a93b40  vendor/mc/src/win.h

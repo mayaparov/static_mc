@@ -1468,7 +1468,7 @@ forward_word (WInput * in)
 	wchar_t c;
 	char *p = in->buffer + charpos(in,in->point);
 	size_t res = mbrtowc(&c, p, strlen(p), &mbs);
-	if (res <= 0 || !(iswspace (c) || iswpunct (c)))
+	if (res == 0 || !(iswspace (c) || iswpunct (c)))
 	    break;
 	in->point++;
     }
@@ -1479,7 +1479,7 @@ forward_word (WInput * in)
 	wchar_t c;
 	char *p = in->buffer + charpos(in,in->point);
 	size_t res = mbrtowc(&c, p, strlen(p), &mbs);
-	if (res <= 0 || !iswalnum (c))
+	if (res == 0 || !iswalnum (c))
 	    break;
 	    in->point++;
 	}
@@ -1509,7 +1509,7 @@ backward_word (WInput *in)
       wchar_t c;
       char *p = in->buffer + charpos(in,in->point - 1);
       size_t res = mbrtowc(&c, p, strlen(p), &mbs);
-      if (*p && (res <= 0 || !(iswspace (c) || iswpunct (c))))
+      if (*p && (res == 0 || !(iswspace (c) || iswpunct (c))))
           break;
       in->point--;
     }
@@ -1520,7 +1520,7 @@ backward_word (WInput *in)
       wchar_t c;
       char *p = in->buffer + charpos(in,in->point - 1);
       size_t res = mbrtowc(&c, p, strlen(p), &mbs);
-      if (*p && (res <= 0 || !iswalnum (c)))
+      if (*p && (res == 0 || !iswalnum (c)))
           break;
       in->point--;
     }

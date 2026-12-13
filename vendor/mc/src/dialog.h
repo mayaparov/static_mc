@@ -170,7 +170,7 @@ void set_idle_proc        (Dlg_head *d, int enable);
 void dlg_redraw           (Dlg_head *h);
 void destroy_dlg          (Dlg_head *h);
 
-void widget_set_size      (Widget *widget, int x1, int y1, int x2, int y2);
+void widget_set_size      (Widget *widget, int y, int x, int lines, int cols);
 
 void dlg_broadcast_msg    (Dlg_head *h, widget_msg_t message, int reverse);
 
