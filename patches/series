@@ -19,3 +19,11 @@
 0019-use-configured-editor-display-charset.patch
 0020-utf16-search-replace-dialog-strings.patch
 0021-legacy-unicode-search-and-replacement.patch
+0022-restore-saved-panel-display-types.patch
+0023-correct-macro-record-scalar-io.patch
+0024-check-mount-entry-allocations.patch
+0025-release-literal-find-label.patch
+0026-backward-word-position.patch
+0027-close-existing-block-script.patch
+0028-view-utf8-manual.patch
+0029-view-ascii-manual.patch

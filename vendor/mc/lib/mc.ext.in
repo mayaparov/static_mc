@@ -295,7 +295,7 @@ regex/\.(so|so\.[0-9\.]*)$
 
 regex/(([^0-9]|^[^\.]*)\.([1-9][A-Za-z]*|[ln])|\.man)$
 	Open=case %d/%f in */log/*|*/logs/*) cat %f ;; *) nroff @MAN_FLAGS@ @MANDOC@ %f ;; esac | %var{PAGER:more}
-	View=%view{ascii,nroff} case %d/%f in */log/*|*/logs/*) cat %f ;; *) nroff @MAN_FLAGS@ @MANDOC@ %f ;; esac
+	View=%view{ascii,nroff} case %d/%f in */log/*|*/logs/*) cat %f ;; *) set -- %f; if test -f "$1" && cs=$(locale charmap 2>/dev/null) && test "$cs" = UTF-8 && enc=$(file -b --mime-encoding - 2>/dev/null < "$1"); then if test "$enc" = utf-8 && iconv -f UTF-8 -t UTF-16BE 2>/dev/null < "$1" >/dev/null && { LC_ALL=C grep -Eiq '(coding|charset)[[:blank:]]*[:=]' 2>/dev/null < "$1"; test "$?" = 1; } && { echo '.TH MC 1'; echo MC; } | nroff -c -Kutf8 -Tutf8 -P-b -P-u @MANDOC@ >/dev/null 2>&1; then nroff -c -Kutf8 -Tutf8 -P-b -P-u @MANDOC@ "$1"; elif test "$enc" = us-ascii && test "@MAN_FLAGS@ @MANDOC@" = " -man" && test "${GROFF_NO_SGR+x}" != x && { LC_ALL=C grep -Eiq '(coding|charset)[[:blank:]]*[:=]' 2>/dev/null < "$1"; test "$?" = 1; } && (version=$(LC_ALL=C nroff --version </dev/null 2>/dev/null) && case "$version" in 'GNU nroff (groff) version '[0-9]*) true ;; *) false ;; esac); then GROFF_NO_SGR=1 nroff @MAN_FLAGS@ @MANDOC@ "$1"; else nroff @MAN_FLAGS@ @MANDOC@ "$1"; fi; else nroff @MAN_FLAGS@ @MANDOC@ "$1"; fi ;; esac
 
 # Perl pod page
 shell/.pod

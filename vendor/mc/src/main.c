@@ -1128,24 +1128,28 @@ create_panels (void)
 {
     int current_index;
     int other_index;
-    int current_mode;
     int other_mode;
     char original_dir[1024];
 
     original_dir[0] = 0;
 
+    /* The current panel must be a listing.  Create it first, since
+     * the other display types require an existing listing panel. */
+    if (startup_left_mode != view_listing)
+	boot_current_is_left = 0;
+    else if (startup_right_mode != view_listing)
+	boot_current_is_left = 1;
+
     if (boot_current_is_left) {
 	current_index = 0;
 	other_index = 1;
-	current_mode = startup_left_mode;
 	other_mode = startup_right_mode;
     } else {
 	current_index = 1;
 	other_index = 0;
-	current_mode = startup_right_mode;
 	other_mode = startup_left_mode;
     }
-    /* Creates the left panel */
+    /* Create the current listing panel. */
     if (this_dir) {
 	if (other_dir) {
 	    /* Ok, user has specified two dirs, save the original one,
@@ -1157,23 +1161,15 @@ create_panels (void)
 	translated_mc_chdir (this_dir);
     }
     set_display_type(current_index, view_listing);
+    current_panel = boot_current_is_left ? left_panel : right_panel;
 
-    /* The other panel */
-    if (other_dir) {
+    /* Only a second listing needs its own working directory. */
+    if (other_mode == view_listing && other_dir) {
 	if (original_dir[0])
 	    translated_mc_chdir (original_dir);
 	translated_mc_chdir (other_dir);
     }
-    set_display_type(other_index, view_listing);
-
-    if (startup_left_mode == view_listing) {
-	current_panel = left_panel;
-    } else {
-	if (right_panel)
-	    current_panel = right_panel;
-	else
-	    current_panel = left_panel;
-    }
+    set_display_type(other_index, other_mode);
 
     /* Create the nice widgets */
     cmdline = command_new (0, 0, 0);

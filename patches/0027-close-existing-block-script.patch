@@ -1,0 +1,11 @@
+--- a/vendor/mc/edit/editcmd.c
++++ b/vendor/mc/edit/editcmd.c
+@@ -3157,6 +3157,8 @@
+ 	chmod (h, 0700);
+ 	edit_error_dialog ("", get_sys_error (catstrs
+ 					      (_("Script created:"), h, (char *) NULL)));
++    } else {
++	fclose (script_home);
+     }
+ 
+     open_error_pipe ();

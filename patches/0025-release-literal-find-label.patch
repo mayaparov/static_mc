@@ -1,0 +1,10 @@
+--- a/vendor/mc/src/find.c
++++ b/vendor/mc/src/find.c
+@@ -709,6 +709,7 @@
+ 	    	    if (search_func (p, content_pattern) != NULL) {
+ 	    	    	char *match = g_strdup_printf("%d:%s", line, filename);
+ 			find_add_match (h, directory, match);
++			g_free (match);
+ 			found = TRUE;
+ 	    	    }
+ 	    	}

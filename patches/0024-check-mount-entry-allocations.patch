@@ -1,0 +1,41 @@
+--- a/vendor/mc/src/mountlist.c
++++ b/vendor/mc/src/mountlist.c
+@@ -295,6 +295,7 @@
+ 	struct mntent *mnt;
+ 	FILE *fp;
+ 	const char *devopt;
++	int allocation_failed = 0;
+ 
+ 	fp = setmntent (MOUNTED, "r");
+ 	if (fp == NULL) {
+@@ -308,9 +309,21 @@
+ 		continue;
+ 
+ 	    me = (struct mount_entry *) malloc (sizeof (struct mount_entry));
++	    if (me == NULL) {
++		allocation_failed = 1;
++		break;
++	    }
+ 	    me->me_devname = strdup (mnt->mnt_fsname);
+ 	    me->me_mountdir = strdup (mnt->mnt_dir);
+ 	    me->me_type = strdup (mnt->mnt_type);
++	    if (!me->me_devname || !me->me_mountdir || !me->me_type) {
++		free (me->me_devname);
++		free (me->me_mountdir);
++		free (me->me_type);
++		free (me);
++		allocation_failed = 1;
++		break;
++	    }
+ 	    devopt = strstr (mnt->mnt_opts, "dev=");
+ 	    if (devopt) {
+ 		if (devopt[4] == '0' && (devopt[5] == 'x' || devopt[5] == 'X'))
+@@ -326,7 +339,7 @@
+ 	    mtail = me;
+ 	}
+ 
+-	if (endmntent (fp) == 0) {
++	if (endmntent (fp) == 0 || allocation_failed) {
+ 	    struct mount_entry *next;
+ 	    /* Detach and free the dummy before traversing only real entries. */
+ 	    me = mlist->me_next;

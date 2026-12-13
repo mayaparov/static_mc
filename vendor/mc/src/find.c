@@ -709,6 +709,7 @@ search_content (Dlg_head *h, const char *directory, const char *filename)
 	    	    if (search_func (p, content_pattern) != NULL) {
 	    	    	char *match = g_strdup_printf("%d:%s", line, filename);
 			find_add_match (h, directory, match);
+			g_free (match);
 			found = TRUE;
 	    	    }
 	    	}
