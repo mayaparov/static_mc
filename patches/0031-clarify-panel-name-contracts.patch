@@ -1,0 +1,46 @@
+--- a/vendor/mc/src/screen.c
++++ b/vendor/mc/src/screen.c
+@@ -143,7 +143,7 @@
+ static const char *panel_format (WPanel *panel);
+ static const char *mini_status_format (WPanel *panel);
+ 
+-extern inline int file_entry_color(file_entry *f); /* may be,.... later */
++extern inline int file_entry_color(const file_entry *f); /* may be,.... later */
+ 
+ /* This macro extracts the number of available lines in a panel */
+ #define llines(p) (p->widget.lines-3 - (show_mini_info ? 2 : 0))
+@@ -583,7 +583,7 @@
+ }
+ 
+ inline int
+-file_entry_color(file_entry *fe) {
++file_entry_color(const file_entry *fe) {
+     const char *ext = extension(fe->fname);
+ 
+     if (filetype_mode) {
+@@ -622,6 +622,7 @@
+             return (STALE_LINK_COLOR); /* non-regular file of unknown kind */
+         else if (is_exe(fe->st.st_mode))
+             return (EXECUTABLE_COLOR);
++        /* Published panel entries have a name before they are painted. */
+         else if (fe->fname && (!strcmp(fe->fname, "core")
+                 || !strcmp(extension(fe->fname), "core")))
+             return (CORE_COLOR);
+--- a/vendor/mc/src/util.h
++++ b/vendor/mc/src/util.h
+@@ -100,6 +100,15 @@
+ int get_user_permissions (struct stat *buf);
+ 
+ void init_uid_gid_cache (void);
++/* The result is borrowed. Do not free or modify it.
++ * A cached name is valid until its entry is replaced.
++ * On a successful cache miss, the library-owned name may be overwritten by
++ * later calls to the corresponding group or passwd database functions or
++ * become invalid when the calling thread exits.
++ * A failed lookup returns a numeric string in the function's static buffer,
++ * which the next failed lookup in that function overwrites.
++ * Copy the result before its storage may be reused if it is needed longer.
++ */
+ char *get_group (int);
+ char *get_owner (int);
+ 

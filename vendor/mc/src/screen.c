@@ -143,7 +143,7 @@ static void paint_frame (WPanel *panel);
 static const char *panel_format (WPanel *panel);
 static const char *mini_status_format (WPanel *panel);
 
-extern inline int file_entry_color(file_entry *f); /* may be,.... later */
+extern inline int file_entry_color(const file_entry *f); /* may be,.... later */
 
 /* This macro extracts the number of available lines in a panel */
 #define llines(p) (p->widget.lines-3 - (show_mini_info ? 2 : 0))
@@ -583,7 +583,7 @@ file_compute_color(int attr, file_entry *fe) {
 }
 
 inline int
-file_entry_color(file_entry *fe) {
+file_entry_color(const file_entry *fe) {
     const char *ext = extension(fe->fname);
 
     if (filetype_mode) {
@@ -622,6 +622,7 @@ file_entry_color(file_entry *fe) {
             return (STALE_LINK_COLOR); /* non-regular file of unknown kind */
         else if (is_exe(fe->st.st_mode))
             return (EXECUTABLE_COLOR);
+        /* Published panel entries have a name before they are painted. */
         else if (fe->fname && (!strcmp(fe->fname, "core")
                 || !strcmp(extension(fe->fname), "core")))
             return (CORE_COLOR);

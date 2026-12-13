@@ -100,6 +100,15 @@ void destroy_groups (void);
 int get_user_permissions (struct stat *buf);
 
 void init_uid_gid_cache (void);
+/* The result is borrowed. Do not free or modify it.
+ * A cached name is valid until its entry is replaced.
+ * On a successful cache miss, the library-owned name may be overwritten by
+ * later calls to the corresponding group or passwd database functions or
+ * become invalid when the calling thread exits.
+ * A failed lookup returns a numeric string in the function's static buffer,
+ * which the next failed lookup in that function overwrites.
+ * Copy the result before its storage may be reused if it is needed longer.
+ */
 char *get_group (int);
 char *get_owner (int);
 
