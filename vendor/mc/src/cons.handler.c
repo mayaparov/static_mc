@@ -208,8 +208,8 @@ handle_console_linux (unsigned char action)
 	    open ("/dev/null", O_WRONLY);
 	    if (tty_name) {
 		/* Exec the console save/restore handler */
-		mc_conssaver = concat_dir_and_file (SAVERDIR, "cons.saver-4.6.4");
-		execl (mc_conssaver, "cons.saver-4.6.4", tty_name, (char *) NULL);
+		mc_conssaver = concat_dir_and_file (SAVERDIR, "cons.saver");
+		execl (mc_conssaver, "cons.saver", tty_name, (char *) NULL);
 	    }
 	    /* Console is not a tty or execl() failed */
 	    console_flag = 0;
