@@ -110,19 +110,42 @@ package_snapshot() {
 }
 
 # Isolate downloads from the global archives directory. Never clean global APT.
+package_archive_identity() {
+    local dir=$1
+    [[ -d $dir && ! -L $dir && -O $dir && $(realpath -e -- "$dir") == "$dir" ]] || return 1
+    stat -c '%d:%i' -- "$dir"
+}
+
+package_check_archive_identity() {
+    local audit=$1 dir=$2 identity
+    [[ $dir != "$audit/archives" ]] || return 0
+    identity=$(package_archive_identity "$dir") || return 1
+    [[ $dir == "$(<"$audit/archive-path")" && $identity == "$(<"$audit/archive-identity")" ]] ||
+        { cleanup_error 'Private APT archive directory changed'; return 1; }
+}
+
 package_audit_begin() {
-    local audit=$1
+    local audit=$1 dir=${2:-"$1/archives"}
+    if (($# == 2)); then
+        printf '%s\n' "$dir" > "$audit/archive-path" || return 1
+        package_archive_identity "$dir" > "$audit/archive-identity" || return 1
+        # Let APT's sandbox traverse to its own partial directory, without listing the cache.
+        chmod 0711 -- "$dir" || return 1
+    fi
     package_snapshot "$audit/before" || return 1
     package_marks "$audit/before" "$audit/before.marks" || return 1
-    mkdir -- "$audit/archives" || return 1
-    printf '%s\n' "$audit/archives" > "$audit/archive-path"
+    if (($# == 1)); then
+        mkdir -- "$dir" || return 1
+        printf '%s\n' "$dir" > "$audit/archive-path" || return 1
+    fi
 }
 
 package_audit_after() {
-    local audit=$1
+    local audit=$1 dir=${2:-"$1/archives"}
+    package_check_archive_identity "$audit" "$dir" || return 1
     package_snapshot "$audit/after" || return 1
     package_marks "$audit/after" "$audit/after.marks" || return 1
-    package_archives "$audit/archives" "$audit/after.archives"
+    package_archives "$dir" "$audit/after.archives"
 }
 
 # Record exact installed package IDs from apt-mark; unqualified names must be unique.
@@ -178,7 +201,8 @@ package_archives() {
 }
 
 package_archive_cleanup() {
-    local audit=$1 dir="$1/archives" kind name
+    local audit=$1 dir=$2 kind name
+    package_check_archive_identity "$audit" "$dir" || return 1
     package_archives "$dir" "$audit/final.archives" || return 1
     cmp -s "$audit/after.archives" "$audit/final.archives" || {
         cleanup_error 'Private APT archive changed during cleanup'; return 1; }
@@ -192,7 +216,7 @@ package_archive_cleanup() {
 }
 
 package_cleanup() {
-    local audit=$1 lock=$2 id version status extra name candidate count entry kind metadata
+    local audit=$1 lock=$2 dir=${3:-"$1/archives"} id version status extra name candidate count entry kind metadata
     local -A before=() after=() fresh=() planned=() remaining=() before_marks=() after_marks=() current_marks=() explicitly_requested=()
     local -a restore_auto=()
     local -a targets=()
@@ -218,13 +242,14 @@ package_cleanup() {
         { cleanup_error 'Package snapshot changed after installation'; return 1; }
     package_marks "$audit/current" "$audit/current.marks" || return 1
     cmp -s "$audit/current.marks" "$audit/after.marks" || { cleanup_error 'APT marks changed after installation'; return 1; }
-    package_archives "$audit/archives" "$audit/current.archives" || return 1
+    package_check_archive_identity "$audit" "$dir" || return 1
+    package_archives "$dir" "$audit/current.archives" || return 1
     cmp -s "$audit/current.archives" "$audit/after.archives" || { cleanup_error 'Private cache changed after installation'; return 1; }
     # Every retained archive must describe a package newly installed by this run.
     # A validly named foreign .deb is not sufficient attribution.
     while IFS=$'\t' read -r kind name; do
         [[ $name == *.deb ]] || continue
-        metadata=$(LC_ALL=C dpkg-deb --show --showformat='${Package}\t${Architecture}\t${Version}\n' "$audit/archives/$name") || return 1
+        metadata=$(LC_ALL=C dpkg-deb --show --showformat='${Package}\t${Architecture}\t${Version}\n' "$dir/$name") || return 1
         IFS=$'\t' read -r candidate entry version extra <<< "$metadata"
         id="$candidate:$entry"
         [[ -n $candidate && -n $entry && -n $version && -z $extra && ${fresh[$id]-} == "$version" ]] || {
@@ -250,7 +275,7 @@ package_cleanup() {
     done
     printf '%s\n' "${restore_auto[@]}" > "$audit/restore-auto.txt" || return 1
     if ((${#targets[@]})); then
-    local -a opts=( -o APT::Get::AutomaticRemove=false -o APT::Get::Purge=true -o "Dir::Cache::archives=$audit/archives" --no-install-recommends --no-upgrade )
+    local -a opts=( -o APT::Get::AutomaticRemove=false -o APT::Get::Purge=true -o "Dir::Cache::archives=$dir" --no-install-recommends --no-upgrade )
     sudo env LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get -s "${opts[@]}" purge "${targets[@]}" > "$audit/simulation.log" 2>&1 || return 1
     local line summary=0
     # APT may print an unqualified name. Accept it only when unique.
@@ -290,7 +315,8 @@ package_cleanup() {
         { cleanup_error 'Package state changed during simulation'; return 1; }
     package_marks "$audit/pre-remove" "$audit/pre-remove.marks" || return 1
     cmp -s "$audit/after.marks" "$audit/pre-remove.marks" || return 1
-    package_archives "$audit/archives" "$audit/pre-remove.archives" || return 1
+    package_check_archive_identity "$audit" "$dir" || return 1
+    package_archives "$dir" "$audit/pre-remove.archives" || return 1
     cmp -s "$audit/after.archives" "$audit/pre-remove.archives" || return 1
     sudo env LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get -y "${opts[@]}" purge "${targets[@]}" > "$audit/removal.log" 2>&1 || return 1
     fi
@@ -322,7 +348,7 @@ package_cleanup() {
     cmp -s "$audit/final.marks" "$audit/before.marks" || { cleanup_error 'APT mark restoration incomplete'; return 1; }
     package_snapshot "$audit/final-verified" || return 1
     cmp -s "$audit/before" "$audit/final-verified" || return 1
-    package_archive_cleanup "$audit" || return 1
+    package_archive_cleanup "$audit" "$dir" || return 1
 }
 
 # The PTY profile is deliberately limited to the inventory exercised in stage 2.

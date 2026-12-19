@@ -72,12 +72,13 @@ if ((cleanup)); then
         cache_verified=1
     fi
 fi
-audit=
+audit= apt_archives=
 if ((cleanup && !prepared)); then
     mkdir -p -- "$(dirname -- "$work")"
     audit=$(mktemp -d "$(dirname -- "$work")/.mc-package-cleanup.XXXXXX")
     printf 'Package audit directory (retained even on failure): %s\n' "$audit"
-    package_audit_begin "$audit" || die 'Cannot capture package state before installation'
+    apt_archives=$(mktemp -d /tmp/mc-apt-archives.XXXXXXXXXX)
+    package_audit_begin "$audit" "$apt_archives" || die 'Cannot prepare archives or capture package state before installation'
 fi
 if ((prepared)); then
     bash "$ROOT/scripts/toolchain.sh" check
@@ -85,7 +86,7 @@ else
     command -v sudo >/dev/null || die 'sudo is required for dependency installation'
     # The user grants privileges only to APT, never to compilation or installation.
     if [[ -n $audit ]]; then
-        bash "$ROOT/scripts/toolchain.sh" install --apt-archives "$audit/archives" > "$audit/toolchain-install.log" 2>&1
+        bash "$ROOT/scripts/toolchain.sh" install --apt-archives "$apt_archives" > "$audit/toolchain-install.log" 2>&1
         if ((cache_verified)); then
             printf 'Verified cached archive; download tools not requested\n' > "$audit/download-tools-install.log"
         else
@@ -100,12 +101,12 @@ else
                 esac
             done
             if ((${#download_tools[@]})); then
-                sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -o "Dir::Cache::archives=$audit/archives" --no-install-recommends --no-upgrade "${download_tools[@]}" > "$audit/download-tools-install.log" 2>&1
+                sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -o "Dir::Cache::archives=$apt_archives" --no-install-recommends --no-upgrade "${download_tools[@]}" > "$audit/download-tools-install.log" 2>&1
             else
                 printf 'Download tools already installed; no APT request\n' > "$audit/download-tools-install.log"
             fi
         fi
-        package_audit_after "$audit" || die 'Cannot capture package state after installation'
+        package_audit_after "$audit" "$apt_archives" || die 'Cannot capture package state after installation'
     else
         bash "$ROOT/scripts/toolchain.sh" install
         sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl ca-certificates
@@ -138,7 +139,7 @@ if [[ -n $audit ]]; then
     # Keep the audit in the work/logs tree, including on package cleanup failure.
     mv -T -- "$audit" "$work/logs/package-cleanup"
     audit="$work/logs/package-cleanup"
-    package_cleanup "$audit" "$ROOT/toolchain/debian13-amd64.lock" > "$audit/cleanup.log" 2>&1 ||
+    package_cleanup "$audit" "$ROOT/toolchain/debian13-amd64.lock" "$apt_archives" > "$audit/cleanup.log" 2>&1 ||
         die "Package cleanup failed; see $audit/cleanup.log"
 fi
 printf '\nBuild and static ELF verification passed. Run:\n  %q -u\n' "$work/install/bin/mc"

@@ -65,6 +65,10 @@ elif name=="sudo":
             if case!="no-new": (archive/"new-tool_2_amd64.deb").write_bytes(b"downloaded")
             if case in ("residual","mark-fail","unexpected-mark"): (p/"auto").write_text("")
             if case=="unknown-archive": (archive/"foreign").write_text("keep")
+            if case=="archive-replaced":
+                prior=archive.with_name(archive.name+"-prior")
+                archive.rename(prior)
+                shutil.copytree(prior,archive)
         if case=="install-fail": sys.exit(3)
         if case!="no-new":
             if "curl" in a or "ca-certificates" in a:
@@ -112,6 +116,10 @@ elif name=="sha256sum":
 elif name=="mv":
     if case=="profile-move-fail" and a[-1].endswith("/documentation/man"): sys.exit(13)
     os.execv("/usr/bin/mv",["mv",*a])
+elif name=="mktemp":
+    if a==["-d","/tmp/mc-apt-archives.XXXXXXXXXX"]:
+        a[-1]=str(p/"mc-apt-archives.XXXXXXXXXX")
+    os.execv("/usr/bin/mktemp",["mktemp",*a])
 elif name=="make":
     if "--version" in a: print("make fixture"); sys.exit()
     cwd=pathlib.Path.cwd()
@@ -189,7 +197,7 @@ done > "$2/symbols.txt"
 if [[ ${CASE:-} == symbol-fail ]]; then : > "$2/symbols.txt"; fi
 if [[ ${CASE:-} == late-package ]]; then printf 'later-tool\tamd64\t1\tinstall ok installed\n' >> "$FIXTURE/state"; fi
 if [[ ${CASE:-} == late-archive ]]; then
-    find "$FIXTURE" -type d -name archives -exec sh -c 'echo new > "$1/late.deb"' sh {} \;
+    find "$FIXTURE" -type d \( -name archives -o -name 'mc-apt-archives.*' \) -exec sh -c 'echo new > "$1/late.deb"' sh {} \;
 fi
 if [[ ${CASE:-} == late-mark ]]; then : > "$FIXTURE/auto"; fi
 if [[ ${CASE:-} == version-change ]]; then sed -i 's/base-tool\tamd64\t1/base-tool\tamd64\t2/' "$FIXTURE/state"; fi
@@ -237,7 +245,7 @@ class CleanupTests(unittest.TestCase):
         (self.p/"auto").write_text("")
         bindir=self.p/"bin"; bindir.mkdir()
         self.write(bindir/"mock",MOCK)
-        for name in ("dpkg","dpkg-query","dpkg-deb","sudo","apt-get","apt-mark","curl","gcc","sha256sum","make","ld","ar","pkg-config","msgfmt","file","readelf","nm","strings","ldd","mv"):
+        for name in ("dpkg","dpkg-query","dpkg-deb","sudo","apt-get","apt-mark","curl","gcc","sha256sum","make","ld","ar","pkg-config","msgfmt","file","readelf","nm","strings","ldd","mv","mktemp"):
             (bindir/name).symlink_to("mock")
         self.env=dict(os.environ, PATH=f"{bindir}:/usr/bin:/bin", FIXTURE=str(self.p), HOME=str(self.cache.parent))
     def write(self,path,text):
@@ -519,7 +527,14 @@ class CleanupTests(unittest.TestCase):
         self.run_wrapper("build.sh",["--cleanup"])
         ops=[c for c in self.calls() if c[0]=="sudo" and ("install" in c or "update" in c)]
         self.assertEqual(len(ops),2)
-        for op in ops: self.assertTrue(any(x.startswith("Dir::Cache::archives=") for x in op))
+        audit = self.work / "logs/package-cleanup"
+        archives = Path((audit / "archive-path").read_text().strip())
+        self.assertEqual(audit.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(archives.parent, self.p)
+        self.assertRegex(archives.name, r"^mc-apt-archives\.[A-Za-z0-9]{10}$")
+        self.assertFalse(archives.exists())
+        for op in [*ops, *self.removals()]:
+            self.assertIn(f"Dir::Cache::archives={archives}", op)
     def test_residual_purge_marks_private_archive(self):
         (self.p/"auto").write_text("base-tool:amd64\n")
         (self.p/"gprofng.rc").write_text("config residue")
@@ -538,7 +553,16 @@ class CleanupTests(unittest.TestCase):
         (self.p/"auto").write_text("base-tool:amd64\n")
         self.run_wrapper("build.sh",["--cleanup"],"mark-fail",False)
         self.assertEqual(len(self.removals()),2)
-        self.assertTrue((self.work/"logs/package-cleanup/archives").exists())
+        audit = self.work / "logs/package-cleanup"
+        archives = Path((audit / "archive-path").read_text().strip())
+        info = archives.stat()
+        self.assertEqual(info.st_mode & 0o777, 0o711)
+        self.assertEqual((audit / "archive-identity").read_text(), f"{info.st_dev}:{info.st_ino}\n")
+
+    def test_replaced_archive_directory_fails_before_removal(self):
+        result = self.run_wrapper("build.sh", ["--cleanup"], "archive-replaced", False)
+        self.assertIn("Private APT archive directory changed", result.stderr)
+        self.assertFalse(self.removals())
     def test_unexpected_mark_promotion_fails(self):
         (self.p/"state").write_text(PRE+CA)
         (self.p/"auto").write_text("ca-certificates:all\n")
